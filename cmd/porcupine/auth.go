@@ -148,6 +148,10 @@ func lockSession(ctx context.Context, path string) (func(), error) {
 }
 
 func saveSession(path string, s oauthSession) error {
+	return savePrivateJSON(path, s)
+}
+
+func savePrivateJSON(path string, s any) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".session-*")
 	if err != nil {
 		return err

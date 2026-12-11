@@ -136,6 +136,22 @@ func runOperation(ctx context.Context, c *cli.Command, op operation, authenticat
 	if err != nil {
 		return err
 	}
+	var token string
+	if authenticated {
+		token, err = configuredAPIKey(c)
+		if err != nil {
+			return err
+		}
+		if token == "" {
+			token, err = trialAccess(origin, op.ID, c.String("id"))
+			if err != nil {
+				return err
+			}
+			if token != "" {
+				origin = trialURL()
+			}
+		}
+	}
 	req, err := buildRequest(ctx, c, op, origin)
 	if err != nil {
 		return err
@@ -144,10 +160,6 @@ func runOperation(ctx context.Context, c *cli.Command, op operation, authenticat
 		defer req.Body.Close()
 	}
 	if authenticated {
-		token, err := configuredAPIKey(c)
-		if err != nil {
-			return err
-		}
 		if token == "" {
 			token, err = accessToken(ctx, origin)
 			if err != nil {
@@ -162,8 +174,19 @@ func runOperation(ctx context.Context, c *cli.Command, op operation, authenticat
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusGone && origin == trialURL() {
+		return errTrialEnded
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return responseError(op, resp, req.Header.Get("Authorization"))
+	}
+	if origin == trialURL() {
+		body, err := readSetupResponse(resp.Body, origin, token)
+		if err != nil {
+			return err
+		}
+		_, err = c.Root().Writer.Write(body)
+		return err
 	}
 	_, err = io.Copy(c.Root().Writer, resp.Body)
 	return err

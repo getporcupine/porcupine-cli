@@ -14,7 +14,7 @@ import (
 
 var version = "dev"
 
-const cloudOrigin = "https://api.getporcupine.eu"
+var cloudOrigin = "https://api.getporcupine.eu"
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -31,6 +31,7 @@ func newApp() *cli.Command {
 		Flags: []cli.Flag{&cli.StringFlag{Name: "url", Usage: "Porcupine API origin", Sources: cli.EnvVars("PORCUPINE_URL"), Value: cloudOrigin}},
 		Commands: []*cli.Command{
 			docsCommand(),
+			initCommand(),
 			importCommand(),
 			uploadSourceMapsCommand(),
 			visibilityProbeCommand(),
