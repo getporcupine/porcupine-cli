@@ -85,7 +85,7 @@ func uploadSourceMaps(ctx context.Context, c *cli.Command) error {
 	}
 
 	endpoint := origin + strings.Replace(sourceMapUploadOperation.Path, "{id}", url.PathEscape(project), 1)
-	client := &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := newNoRedirectClient(2 * time.Minute)
 	count := 0
 	for _, name := range maps {
 		if err := ctx.Err(); err != nil {

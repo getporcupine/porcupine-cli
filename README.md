@@ -6,7 +6,7 @@ Use `porcupine` to query an instance, manage projects and import historical data
 
 Choose the `porcupine-cli-<tag>-<os>-<arch>` archive from [GitHub Releases](https://github.com/getporcupine/porcupine-cli/releases). Choose `darwin` for macOS, `linux` for Linux, or `windows` for Windows. Apple Silicon and other ARM64 systems use `arm64`. Intel and AMD 64-bit systems use `amd64`. Verify the archive against the release's `SHA256SUMS`, extract it and place `porcupine` or `porcupine.exe` on your PATH.
 
-To build from source, install Go 1.26.11 and run `make build`. The executable is written to `bin/porcupine` or `bin/porcupine.exe`. The import codec requires this exact Go version to reproduce the compressed blocks of an import on retry.
+To build from source, install the exact Go version in `go.mod` and run `make build`. The executable is written to `bin/porcupine` or `bin/porcupine.exe`. The import codec requires this exact Go version to reproduce the compressed blocks of an import on retry.
 
 ## Connect and query
 
@@ -19,9 +19,9 @@ porcupine list-projects
 porcupine query-events --id PROJECT_ID --body '{"sql":"SELECT count() FROM events"}'
 ```
 
-Use `porcupine get-instance-status` for an authenticated report of dependency health and optional service configuration. The `status` command checks public readiness. See [instance status](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/instance-status.md).
+Use `porcupine get-instance-status` for an authenticated report of dependency health and optional service configuration. The `status` command checks public readiness. See `porcupine docs read reference/instance-status`.
 
-Use `porcupine visibility-probe` to send a synthetic event and measure how long it takes to become queryable after capture acknowledgment. [Visibility probe setup](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/observability.md#measure-live-query-visibility)
+Use `porcupine visibility-probe` to send a synthetic event and measure how long it takes to become queryable after capture acknowledgment.
 
 For a self-hosted instance, set `PORCUPINE_URL` to its API origin, or pass `--url` before the command. The flag takes precedence over the environment variable. HTTP is supported on loopback addresses.
 
@@ -34,11 +34,11 @@ On Windows PowerShell, use `$env:PORCUPINE_URL = "https://analytics.example.com"
 
 Login opens the browser for approval using OAuth with PKCE. The default client requests event and management read access. An instance administrator can run `porcupine login --admin` to authorize administration. Login needs the local callback port 43179. The latest login replaces the previous session for that origin. Tokens are refreshed on demand and stored in the user's configuration directory under `porcupine/credentials`.
 
-For automation, set the destination explicitly with `PORCUPINE_URL` or `--url` and load an [API-audience service key](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/service-keys.md) into `PORCUPINE_API_KEY` from your secret manager. The CLI uses the key ahead of any browser session and enforces its project grants. Service keys work on OAuth-enabled instances with SMTP disabled. [Google or another trusted OIDC provider](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/mcp-interactive-oauth.md) can also authenticate invited humans for CLI login, using the same account permissions as email OTP. See [team setup](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/connect-your-team.md).
+For automation, set the destination explicitly with `PORCUPINE_URL` or `--url` and load an API-audience service key into `PORCUPINE_API_KEY` from your secret manager. The CLI uses the key ahead of any browser session and enforces its project grants. Service keys work on OAuth-enabled instances with SMTP disabled. Google or another trusted OIDC provider can also authenticate invited humans for CLI login, using the same account permissions as email OTP. See `porcupine docs read reference/connect-your-team`.
 
 Use `porcupine login --tenant-admin` to authorize administration of one tenant, or `porcupine login --scopes 'events:read events:write management:read'` for selected project permissions. The default remains read-only. Project scopes cannot be combined with `--admin` or `--tenant-admin`, and requesting a scope never adds rights to the human account.
 
-Porcupine Cloud selects its registered public client automatically. For another server configured with [external authentication](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/external-auth.md), use `porcupine login --client-id YOUR_EXTERNAL_PUBLIC_CLIENT`. Register that public client with the external issuer. The CLI discovers its endpoints, keeps the API resource through exchange and refresh, and requires PKCE and issuer identification in the authorization response. A session without a refresh token works until its access token expires, then requires another login.
+Porcupine Cloud selects its registered public client automatically. For another server configured with external authentication, use `porcupine login --client-id YOUR_EXTERNAL_PUBLIC_CLIENT`. Register that public client with the external issuer. The CLI discovers its endpoints, keeps the API resource through exchange and refresh, and requires PKCE and issuer identification in the authorization response. A session without a refresh token works until its access token expires, then requires another login.
 
 ## Import event history
 
@@ -50,7 +50,7 @@ porcupine import --project PROJECT_ID --format posthog ./posthog-export/
 porcupine import --project PROJECT_ID --format segment ./events.jsonl.gz
 ```
 
-The credential needs `imports:write` and `events:write` on the destination project. The CLI checks source IDs and dates, streams independently compressed blocks, resumes registered blocks, submits the immutable source, and waits for analytical delivery. Rerun the same command to resume, or select a job with `--resume IMPORT_ID`. Use `--wait uploaded` to return after durable source upload and submission; server processing then continues independently. Uploaded bytes are not accepted events. Progress goes to stderr and the final JSON summary to stdout. [Import guide](https://github.com/olup/porcupine/blob/v0.49.0/docs/imports.md)
+The credential needs `imports:write` and `events:write` on the destination project. The CLI checks source IDs and dates, streams independently compressed blocks, resumes registered blocks, submits the immutable source, and waits for analytical delivery. Rerun the same command to resume, or select a job with `--resume IMPORT_ID`. Use `--wait uploaded` to return after durable source upload and submission; server processing then continues independently. Uploaded bytes are not accepted events. Progress goes to stderr and the final JSON summary to stdout. See `porcupine docs read imports`.
 
 ```sh
 porcupine import status IMPORT_ID --project PROJECT_ID
@@ -67,32 +67,34 @@ Use `porcupine list-projects` to find the project ID. Renaming requires `managem
 porcupine rename-project --id PROJECT_ID --body '{"name":"Research"}'
 ```
 
-To delete a project, sign in with `porcupine login --tenant-admin` for the owning tenant or `porcupine login --admin` for the instance. Run `porcupine delete-project --id PROJECT_ID`. See [project deletion and cleanup](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/projects.md#delete-a-project).
+To delete a project, sign in with `porcupine login --tenant-admin` for the owning tenant or `porcupine login --admin` for the instance. Run `porcupine delete-project --id PROJECT_ID`. See `porcupine docs read reference/projects`.
 
 ## Discover commands
 
-Run `porcupine --help` for the catalog or `porcupine query-events --help` for parameters and body fields. Operation names match the HTTP API's OpenAPI operation IDs. JSON results go to stdout. An HTTP failure exits with a nonzero status and prints its status code and the API’s error message to stderr. Unreadable responses fall back to the HTTP status. Operations that issue access keys return secrets on stdout.
+Run `porcupine --help` for the catalog or `porcupine help query-events` for a command’s reference, parameters and body fields. Operation names match the HTTP API's OpenAPI operation IDs. JSON results go to stdout. An HTTP failure exits with a nonzero status and prints its status code and the API’s error message to stderr. Operations that issue access keys return secrets on stdout.
 
-Pass JSON inline, use `--body @query.json` to read a file, or use `--body @-` to read from stdin. The binary upload operation streams bytes from a file or stdin. See [resumable imports](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/posthog-import.md) for source manifests, block descriptors, submission and progress.
+Search the documentation of your configured instance and read a section or page.
 
-Run `porcupine get-event-profile --id PROJECT_ID --event EVENT_NAME` to inspect activity, recent examples, and sampled property coverage before writing SQL. See [event profiles](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/event-discovery.md) for sampling and payload limits.
+```sh
+porcupine docs search query events
+porcupine docs read 'reference/analytics#sql-request-and-result'
+porcupine docs read reference/analytics
+```
 
-Use `porcupine get-event-catalog --id PROJECT_ID` to find missing or stale event descriptions. See [how to review catalog documentation](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/event-discovery.md#review-catalog-documentation) for property discovery and updates with `set-catalog-description`.
+Search returns JSON and read returns Markdown. Both commands request public documentation without credentials. If the instance is unreachable, the CLI prints a notice to stderr and uses the user guides bundled with this release. HTTP errors are reported directly.
 
-## Restore a native backup
+Pass JSON inline, use `--body @query.json` to read a file, or use `--body @-` to read from stdin. The binary upload operation streams bytes from a file or stdin. See `porcupine docs read reference/posthog-import` for source manifests, block descriptors, submission and progress.
 
-`porcupine restore` runs the native server image through Docker. It restores into a fresh volume and resets old access and delivery jobs. Use an image that matches the engine version in the backup manifest. Release binaries display their default image in `porcupine restore --help`. Pass `--image` if the default differs from the engine that produced the backup or if you built the CLI from source with `make build`.
-
-Builtin mode reads its recovery secret from a private file. External mode uses `--auth-mode external` without `--bootstrap-token-file`, then recovers administration through an external operator JWT. Archive and destination modes must match. See [remote backups and recovery](https://github.com/olup/porcupine/blob/v0.49.0/docs/reference/native-backup-recovery.md).
+Run `porcupine get-event-profile --id PROJECT_ID --event EVENT_NAME` to inspect activity, recent examples and sampled property coverage before writing SQL. Use `porcupine get-event-catalog --id PROJECT_ID` to find missing or stale event descriptions. See `porcupine docs read reference/event-discovery` for details.
 
 ## Develop
 
 `make check` checks catalog drift, runs Go vet and tests, and checks formatting. The CLI module builds without CGO or a server checkout. The command catalog comes from a [pinned public OpenAPI snapshot](internal/apischema/README.md). An operation that depends on an optional server capability appears in help even when that capability is disabled on the chosen instance.
 
-Custom commands such as `login`, `status`, `import`, and `restore` register alongside generated commands in `cmd/porcupine/main.go`.
+Custom commands such as `login`, `status`, `docs` and `import` register alongside generated commands in `cmd/porcupine/main.go`.
 
 ## Release
 
-Set the CLI version in `VERSION`. Set the native engine image used by offline restore in `RESTORE_IMAGE`. Change the image when the release takes up a different engine restore contract.
+Stable releases follow the matching Porcupine version. The standalone client, public API contract, selected offline guides and import fixtures are updated together. The public repository maintains its own generator, packaging and CI.
 
-Run `make check` and `make package` before tagging. Packaging writes six archives and `SHA256SUMS` to `dist/`. Pushing the matching `vMAJOR.MINOR.PATCH` tag runs the checks and publishes a GitHub Release.
+Run `make check` and `make package` before tagging. Packaging writes six archives and `SHA256SUMS` to `dist/`. Pushing the tag matching `VERSION` runs the checks and publishes a GitHub Release.

@@ -24,15 +24,12 @@ const (
 
 func TestVisibilityProbeCommandRegistered(t *testing.T) {
 	t.Parallel()
-	var output bytes.Buffer
-	app := newApp()
-	app.Writer = &output
-	app.ErrWriter = io.Discard
-	if err := app.Run(t.Context(), []string{"porcupine", "visibility-probe", "--help"}); err != nil {
+	output, err := invokeCommand(t, "visibility-probe", "--help")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"--ingest-url", "--query-url", "--project", "--metrics-listen", "127.0.0.1:9465"} {
-		if !strings.Contains(output.String(), want) {
+		if !strings.Contains(output, want) {
 			t.Errorf("help missing %q", want)
 		}
 	}
@@ -246,7 +243,7 @@ func newTestVisibilityProbe(t *testing.T, ingest, query http.HandlerFunc) visibi
 	t.Cleanup(ingestServer.Close)
 	queryServer := httptest.NewServer(query)
 	t.Cleanup(queryServer.Close)
-	client := newProbeHTTPClient(time.Second)
+	client := newNoRedirectClient(time.Second)
 	t.Cleanup(client.CloseIdleConnections)
 	return visibilityProbe{
 		client: client, ingestURL: ingestServer.URL + probeTestIngestPath, queryURL: queryServer.URL + probeTestQueryPath,

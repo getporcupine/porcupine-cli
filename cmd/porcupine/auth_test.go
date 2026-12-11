@@ -19,12 +19,17 @@ import (
 	"time"
 )
 
-func exchangeToken(ctx context.Context, origin, clientID string, form url.Values, allowed []string) (oauthSession, error) {
-	return exchangeProviderToken(ctx, origin, builtinProvider(origin), clientID, form, allowed)
-}
-
-func browserLogin(ctx context.Context, origin, clientID string, scopes []string, path string, listener net.Listener, open func(string)) error {
-	return browserProviderLogin(ctx, origin, builtinProvider(origin), clientID, scopes, path, listener, open)
+func readTestOAuthSession(t *testing.T, path string) oauthSession {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session oauthSession
+	if err := json.Unmarshal(data, &session); err != nil {
+		t.Fatal(err)
+	}
+	return session
 }
 
 func TestLocalLoginAndRotatingRefresh(t *testing.T) {
@@ -102,7 +107,7 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "session.json")
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			err = browserLogin(ctx, origin, clientID, scopes, path, listener, func(address string) {
+			err = browserProviderLogin(ctx, origin, builtinProvider(origin), clientID, scopes, path, listener, func(address string) {
 				res, err := http.Get(address)
 				if err != nil {
 					t.Fatal(err)
@@ -127,14 +132,7 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 			if _, err := storedAccessToken(ctx, cloudOrigin, path); err == nil {
 				t.Fatal("cross-origin access returned a token")
 			}
-			b, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var session oauthSession
-			if err = json.Unmarshal(b, &session); err != nil {
-				t.Fatal(err)
-			}
+			session := readTestOAuthSession(t, path)
 			session.Expires = time.Now().Add(-time.Minute)
 			if err = saveSession(path, session); err != nil {
 				t.Fatal(err)
@@ -151,11 +149,8 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 			if refreshes.Load() != 1 {
 				t.Fatal("wrong number of refreshes")
 			}
-			b, err = os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if json.Unmarshal(b, &session) != nil || session.Refresh != "refresh2" || session.Client != clientID || strings.Join(session.Scopes, " ") != tc.scope {
+			session = readTestOAuthSession(t, path)
+			if session.Refresh != "refresh2" || session.Client != clientID || strings.Join(session.Scopes, " ") != tc.scope {
 				t.Fatal("rotation was not persisted")
 			}
 		})
@@ -195,7 +190,7 @@ func TestTokenEndpointRejectsUnsafeResponses(t *testing.T) {
 				json.NewEncoder(w).Encode(reply)
 			}))
 			defer server.Close()
-			_, err := exchangeToken(context.Background(), server.URL, analyticsClient, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"secret-in-body"}}, strings.Fields(oauthScope(analyticsClient)))
+			_, err := exchangeProviderToken(context.Background(), server.URL, builtinProvider(server.URL), analyticsClient, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"secret-in-body"}}, strings.Fields(oauthScope(analyticsClient)))
 			if err == nil || strings.Contains(err.Error(), "secret-in-body") || leaked {
 				t.Fatal("unexpected token response accepted or secret disclosed")
 			}

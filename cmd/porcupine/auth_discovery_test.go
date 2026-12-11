@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,12 +73,7 @@ func TestExternalOAuthDiscoveryAndAccessOnlyLogin(t *testing.T) {
 	if access, err := storedAccessToken(ctx, origin, path); err != nil || access != "short-lived-api-jwt" {
 		t.Fatalf("access-only session failed: %s %v", access, err)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var session oauthSession
-	json.Unmarshal(data, &session)
+	session := readTestOAuthSession(t, path)
 	if session.Provider == nil || session.Provider.Issuer != issuer || session.Refresh != "" {
 		t.Fatal("external authority was not bound to the saved session")
 	}

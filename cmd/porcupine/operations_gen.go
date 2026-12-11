@@ -5,7 +5,8 @@ package main
 var operations = []operation{
 	{
 		ID: "authorize-import", Method: "POST", Path: "/api/v1/projects/{id}/imports/{import_id}/authorize",
-		Summary: "Renew finite execution authority for this exact immutable manifest",
+		Summary:     "Renew finite execution authority for this exact immutable manifest",
+		Description: "### Purpose\n\nRenew finite execution authority for this exact immutable manifest.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/imports/IMPORT_ID/authorize\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"execution_ttl_seconds\":3600}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Expired or revoked execution authority requires an eligible creator or operator to renew it.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "import_id", In: "path", Type: "string", Description: "", Required: true},
@@ -17,7 +18,8 @@ var operations = []operation{
 	},
 	{
 		ID: "cancel-event-export", Method: "DELETE", Path: "/api/v1/projects/{id}/exports/{export_id}",
-		Summary: "Request cancellation; restricted to the creator or an instance administrator",
+		Summary:     "Request cancellation; restricted to the creator or an instance administrator",
+		Description: "### Purpose\n\nRequest cancellation; restricted to the creator or an instance administrator.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/exports/EXPORT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 403 if the caller is neither the job creator nor an instance administrator.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
 		Params: []parameter{
 			{Name: "export_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -25,7 +27,8 @@ var operations = []operation{
 	},
 	{
 		ID: "cancel-import", Method: "DELETE", Path: "/api/v1/projects/{id}/imports/{import_id}",
-		Summary: "Cancel at the acceptance boundary; earlier accepted records remain and source cleanup is tracked separately",
+		Summary:     "Cancel at the acceptance boundary; earlier accepted records remain and source cleanup is tracked separately",
+		Description: "### Purpose\n\nCancel at the acceptance boundary; earlier accepted records remain and source cleanup is tracked separately.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/imports/IMPORT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Cancellation cannot undo earlier accepted rows; inspect cleanup progress separately.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "import_id", In: "path", Type: "string", Description: "", Required: true},
@@ -34,6 +37,7 @@ var operations = []operation{
 	{
 		ID: "create-access-key", Method: "POST", Path: "/api/v1/access-keys",
 		Summary:     "Issue a scoped key and return its secret once. With OAuth or external auth, instance and tenant administrators can issue only single-project ingestion keys.",
+		Description: "### Purpose\n\nIssue a scoped key and return its secret once. With OAuth or external auth, instance and tenant administrators can issue only single-project ingestion keys.\n\n### Permissions\n\n`management:write`. Requires administration of the relevant tenant, or instance administrator authority.\n\n### Example request\n\n```http\nPOST /api/v1/access-keys\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Collector\",\"permissions\":[\"events:write\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requested grants must fit the caller. Save the returned secret privately once.\n\n### Related guides\n\n- [Management API](/docs/reference/management-api)",
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"name (string, required)",
@@ -44,21 +48,46 @@ var operations = []operation{
 	},
 	{
 		ID: "create-event-export", Method: "POST", Path: "/api/v1/projects/{id}/exports",
-		Summary: "Queue a private streamed SQL export with idempotency and a delivery barrier",
+		Summary:     "Queue a private streamed SQL export with idempotency and a delivery barrier",
+		Description: "### Purpose\n\nQueue a private streamed SQL export with idempotency and a delivery barrier.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/exports\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"idempotency_key\":\"nov-export-1\",\"sql\":\"SELECT event, count(*) AS total FROM events GROUP BY event\",\"destination_id\":\"DESTINATION_ID\"}\n```\n\nFor delivery to your own S3 bucket, supply the ID returned by `create-export-destination`. Omit `format` to inherit the destination configuration. Poll `get-event-export` for completion and the manifest object key. If the operator offers managed downloads, omit `destination_id` and choose `jsonl` or `csv` instead.\n\nUse the SQL `WHERE` clause to filter rows and `SELECT` expressions to shape the output. See [Filtering and transforming export rows](/docs/reference/export-api?section=filter-and-transform-export-rows).\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. A conflicting idempotency key returns 409; inspect job status for asynchronous execution failures.\n\nIf no managed download bucket is configured, a missing `destination_id` returns 400 with code `export_destination_required`. Supplying a destination when no pipeline encryption key is configured returns 503 with code `export_destination_key_required`.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)\n- [Project S3 destinations](/docs/reference/export-api?section=project-s3-destinations)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
-			"format (string) [jsonl csv]",
+			"destination_id (string) Project export destination ID. Required unless managed export storage is configured.",
+			"format (string) [jsonl csv parquet] Defaults to JSONL for managed exports or the configured destination format.",
 			"idempotency_key (string, required)",
 			"parameters (object)",
 			"sql (string, required) One validated SELECT against the project events table, with the same SQL grammar as query-events. The delivery barrier does not create a point-in-time snapshot.",
 		},
 	},
 	{
+		ID: "create-export-destination", Method: "POST", Path: "/api/v1/projects/{id}/export-destinations",
+		Summary:     "Create and validate a project S3 export destination; credentials are write-only",
+		Description: "### Purpose\n\nCreate and validate a project S3 export destination; credentials are write-only.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/export-destinations\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"bucket\":\"customer-analytics\",\"region\":\"eu-west-1\",\"access_key_id\":\"ACCESS_KEY_ID\",\"secret_access_key\":\"SECRET_ACCESS_KEY\",\"format\":\"parquet\"}\n```\n\nThe operator's pipeline encryption key enables project S3 destinations without a managed download bucket. Send credentials in a protected request body; do not put them in prompts, logs, or command arguments.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Unsupported or inaccessible destinations are rejected. The server tests write and delete authority.\n\n503 with code `export_destination_key_required` means the operator has not configured the pipeline encryption key.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"access_key_id (string, required)",
+			"bucket (string, required)",
+			"endpoint (string)",
+			"format (string) [parquet jsonl]",
+			"key_prefix (string) S3 key prefix template. Supports {year}, {month}, {day}, {hour}, {minute}, {second}, {export_id}, UTC. Appends the export ID when omitted.",
+			"kms_key_id (string)",
+			"max_file_bytes (integer)",
+			"region (string, required)",
+			"secret_access_key (string, required)",
+			"server_side_encryption (string) [AES256 aws:kms]",
+			"use_path_style (boolean)",
+		},
+	},
+	{
 		ID: "create-import", Method: "POST", Path: "/api/v1/projects/{id}/imports",
-		Summary: "Reserve immutable import sources and finite execution authority; no events are accepted",
+		Summary:     "Reserve immutable import sources and finite execution authority; no events are accepted",
+		Description: "### Purpose\n\nReserve immutable import sources and finite execution authority; no events are accepted.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/imports\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"idempotency_key\":\"import-1\",\"manifest\":{\"framing_version\":1,\"codec\":\"gzip-go1.26.11-best-speed-v1\",\"format\":\"native\",\"files\":[{\"path\":\"events.jsonl\",\"kind\":\"events\",\"block_count\":0,\"encoded_bytes\":0,\"decoded_bytes\":0,\"blocks_sha256\":\"0230180598ab117e95d028464b04610657063a4e19e6795bd79778cf88f8f011\"}]}}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 for a conflicting manifest with the same idempotency key. Creation reserves source capacity, not event acceptance.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -72,6 +101,7 @@ var operations = []operation{
 	{
 		ID: "create-oauth-client", Method: "POST", Path: "/api/v1/oauth-clients",
 		Summary:     "Create a scoped OAuth client as an instance administrator and return its secret once",
+		Description: "### Purpose\n\nCreate a scoped OAuth client as an instance administrator and return its secret once.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPOST /api/v1/oauth-clients\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Analytics reader\",\"permissions\":[\"events:read\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requested project and permission grants must be valid. Store any returned secret privately.\n\n### Related guides\n\n- [OAuth credentials](/docs/reference/oauth)",
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"grant_types (array of string) Defaults to client_credentials. authorization_code enables PKCE and rotating refresh tokens.",
@@ -85,22 +115,26 @@ var operations = []operation{
 	},
 	{
 		ID: "create-pipeline", Method: "POST", Path: "/api/v1/projects/{id}/pipelines",
-		Summary: "Create a project egress pipeline; credentials are encrypted and never returned",
+		Summary:     "Create a project pipeline. Live webhooks and scheduled exports start paused and reference an existing project destination.",
+		Description: "### Purpose\n\nCreate a project pipeline. Live webhooks and scheduled exports start paused and reference an existing project destination.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Daily checkout report\",\"kind\":\"scheduled_export\",\"scheduled_export\":{\"destination_id\":\"DESTINATION_ID\",\"sql\":\"SELECT event FROM events WHERE event = 'checkout_completed'\",\"schedule\":{\"cadence\":\"daily\",\"local_time\":\"08:00\",\"timezone\":\"Europe/Paris\"},\"receipt_window\":\"previous_calendar_day\"}}\n```\n\nA scheduled export pipeline requires the pipeline encryption key and a project S3 destination, but not a managed download bucket. It starts paused. Resume it to start at the next future trigger.\n\nA live webhook pipeline also starts paused. Use `\"kind\":\"live_webhook\"` and supply `live_webhook.destination_id` and `live_webhook.sql`, with optional named bindings in `live_webhook.parameters`. The `WHERE` clause selects events and the `SELECT` columns define the webhook event object. Resume the pipeline to send eligible captures received from that activation boundary.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid destinations, specs, or capacity limits are rejected. Inspect the list after an uncertain create response before resubmitting.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
-			"credentials (object, required) Write-only destination credentials. Never returned.",
-			"kind (string, required) [webhook s3]",
+			"credentials (object) Write-only credentials for legacy webhook or S3 definitions.",
+			"kind (string, required) [webhook s3 scheduled_export live_webhook]",
+			"live_webhook (object)",
 			"name (string, required)",
 			"s3 (object)",
+			"scheduled_export (object)",
 			"webhook (object)",
 		},
 	},
 	{
 		ID: "create-project", Method: "POST", Path: "/api/v1/projects",
 		Summary:     "Create a project in a tenant administered by this caller; mixed projects return a public client ingestion key",
+		Description: "### Purpose\n\nCreate a project in a tenant administered by this caller; mixed projects return a public client ingestion key.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority.\n\n### Example request\n\n```http\nPOST /api/v1/projects\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Analytics\",\"tenant_id\":\"TENANT_ID\",\"ingestion_mode\":\"mixed\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid names or ingestion modes are rejected. Select a tenant administered by the caller.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"ingestion_mode (string) [mixed server_only] server_only requires configured OAuth, creates no public ingestion key, and requires an API-resource access token or service key on every capture route.",
@@ -110,7 +144,8 @@ var operations = []operation{
 	},
 	{
 		ID: "create-service-api-key", Method: "POST", Path: "/api/v1/oauth-clients/{id}/api-keys",
-		Summary: "Issue an independent, revocable API or MCP key owned by a machine client",
+		Summary:     "Issue an independent, revocable API or MCP key owned by a machine client",
+		Description: "### Purpose\n\nIssue an independent, revocable API or MCP key owned by a machine client.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPOST /api/v1/oauth-clients/ID/api-keys\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Reader API\",\"audience\":\"api\",\"permissions\":[\"events:read\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid or excessive grants are rejected; audience must be api or mcp.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Machine OAuth client ID that owns this key.", Required: true},
 		},
@@ -125,6 +160,7 @@ var operations = []operation{
 	{
 		ID: "create-tenant", Method: "POST", Path: "/api/v1/tenants",
 		Summary:     "Create a tenant with optional budgets; deployment operator only",
+		Description: "### Purpose\n\nCreate a tenant with optional budgets; deployment operator only.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPOST /api/v1/tenants\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Product team\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid names or budget values are rejected.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"budgets (object) Optional complete budget configuration. Omit for unlimited ingestion and deployment-default interactive limits.",
@@ -133,7 +169,8 @@ var operations = []operation{
 	},
 	{
 		ID: "create-tenant-service-account", Method: "POST", Path: "/api/v1/tenants/{tenant_id}/service-accounts",
-		Summary: "Create a team-owned machine account with fixed project permissions and a one-time secret",
+		Summary:     "Create a team-owned machine account with fixed project permissions and a one-time secret",
+		Description: "### Purpose\n\nCreate a team-owned machine account with fixed project permissions and a one-time secret.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPOST /api/v1/tenants/TENANT_ID/service-accounts\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Reader\",\"permissions\":[\"events:read\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Grants must fit the tenant's projects.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -147,7 +184,8 @@ var operations = []operation{
 	},
 	{
 		ID: "create-tenant-service-api-key", Method: "POST", Path: "/api/v1/tenants/{tenant_id}/service-accounts/{id}/api-keys",
-		Summary: "Issue a separate API or MCP key within this tenant's machine account grants",
+		Summary:     "Issue a separate API or MCP key within this tenant's machine account grants",
+		Description: "### Purpose\n\nIssue a separate API or MCP key within this tenant's machine account grants.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPOST /api/v1/tenants/TENANT_ID/service-accounts/ID/api-keys\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Reader API\",\"audience\":\"api\",\"permissions\":[\"events:read\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requested grants cannot exceed the account's grants.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -161,8 +199,31 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "create-webhook-destination", Method: "POST", Path: "/api/v1/projects/{id}/webhook-destinations",
+		Summary:     "Create a project webhook destination with a write-only HTTPS endpoint and optional headers",
+		Description: "### Purpose\n\nCreate a project webhook destination with a write-only HTTPS endpoint and optional headers.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer WEBHOOK_TOKEN\"}}}\n```\n\n### Errors\n\nInvalid endpoint or headers return 400. Invalid body structure returns 422.\nThe project limit of 100 destinations returns 409. A missing pipeline\nencryption key returns 503.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"connection (object, required)",
+			"name (string, required) Display name. Use a name without secrets.",
+		},
+	},
+	{
+		ID: "delete-cohort", Method: "DELETE", Path: "/api/v1/projects/{id}/cohorts/{key}",
+		Summary:     "Delete a cohort definition and its explicit members",
+		Description: "### Purpose\n\nDelete a cohort definition and its explicit members.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/cohorts/beta-testers\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority; 404 if the cohort no longer exists.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
+			{Name: "key", In: "path", Type: "string", Description: "Stable cohort key.", Required: true},
+		},
+	},
+	{
 		ID: "delete-event", Method: "DELETE", Path: "/api/v1/projects/{id}/events/{uuid}",
-		Summary: "Queue a deletion tombstone. Analytical visibility changes after projection. Previously started queries or sends can still complete, and published customer outputs are outside this operation.",
+		Summary:     "Queue a deletion tombstone. Analytical visibility changes after projection. Previously started queries or sends can still complete, and published customer outputs are outside this operation.",
+		Description: "### Purpose\n\nQueue a deletion tombstone. Analytical visibility changes after projection. Previously started queries or sends can still complete, and published customer outputs are outside this operation.\n\n### Permissions\n\n`events:delete`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/events/UUID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"expected_revision\":\"1\",\"idempotency_key\":\"delete-test-1\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 for stale revisions, pending mutations or conflicting idempotency keys. Deletion does not retract external copies.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "uuid", In: "path", Type: "string", Description: "", Required: true},
@@ -175,7 +236,8 @@ var operations = []operation{
 	},
 	{
 		ID: "delete-events", Method: "POST", Path: "/api/v1/projects/{id}/event-deletions",
-		Summary: "Preview or queue deletion of events that match a project-scoped SQL predicate",
+		Summary:     "Preview or queue deletion of events that match a project-scoped SQL predicate",
+		Description: "### Purpose\n\nPreview or queue deletion of events that match a project-scoped SQL predicate.\n\nUse dry_run: true to preview the count and sample UUIDs. Confirm with expected_count and a project-scoped idempotency_key. The operation reselects projected events using the same read policy and limits as query-events. A count mismatch returns 409. Each request may match up to 1,000 events. A 202 means the group is durably queued; poll get-event-deletion for projection status and counts. Copies already delivered to exports or pipelines are outside this operation.\n\n### Permissions\n\n`events:delete` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/event-deletions\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"where\":\"event = $event\",\"parameters\":{\"event\":\"test_checkout\"},\"idempotency_key\":\"delete-test-checkouts\",\"dry_run\":true}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if the confirmed count changes; 422 if more than 1,000 events match.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
@@ -190,8 +252,18 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "delete-export-destination", Method: "DELETE", Path: "/api/v1/projects/{id}/export-destinations/{destination_id}",
+		Summary:     "Delete a project export destination configuration",
+		Description: "### Purpose\n\nDelete a project export destination configuration.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/export-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Existing export jobs retain their captured configuration.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "delete-feature-flag", Method: "DELETE", Path: "/api/v1/projects/{id}/feature-flags/{key}",
-		Summary: "Delete a feature flag definition",
+		Summary:     "Delete a feature flag definition",
+		Description: "### Purpose\n\nDelete a feature flag definition.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/feature-flags/new-checkout\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Check the flag key and project when a definition cannot be found.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "key", In: "path", Type: "string", Description: "Stable flag key used by the SDK.", Required: true},
@@ -199,7 +271,8 @@ var operations = []operation{
 	},
 	{
 		ID: "delete-pipeline", Method: "DELETE", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}",
-		Summary: "Delete a pipeline and its retained delivery metadata",
+		Summary:     "Delete a pipeline and its retained delivery metadata",
+		Description: "### Purpose\n\nDelete a pipeline and its retained delivery metadata.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Already published customer output is outside the operation.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -207,21 +280,33 @@ var operations = []operation{
 	},
 	{
 		ID: "delete-project", Method: "DELETE", Path: "/api/v1/projects/{id}",
-		Summary: "Permanently delete a project, its analytics data and its Porcupine-managed exports. Retry the same ID if cleanup is interrupted.",
+		Summary:     "Permanently delete a project, its analytics data and its Porcupine-managed exports. Retry the same ID if cleanup is interrupted.",
+		Description: "### Purpose\n\nPermanently delete a project, its analytics data and its Porcupine-managed exports. Retry the same ID if cleanup is interrupted.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. If cleanup is interrupted, retry the same project ID.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "delete-tenant", Method: "DELETE", Path: "/api/v1/tenants/{tenant_id}",
-		Summary: "Fence this tenant and start resumable deletion. Requires deployment operator access.",
+		Summary:     "Fence this tenant and start resumable deletion. Requires deployment operator access.",
+		Description: "### Purpose\n\nFence this tenant and start resumable deletion. Requires deployment operator access.\n\nThe durable fence blocks resource access and new hosted live flush authorization before cleanup. Other hosted workers update capture authority on notification, with a fallback version check within 33 seconds. Retry the same tenant ID. Customer-owned published pipeline outputs are excluded. logically_deleted never claims that S3 object versions or backups have been purged.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/tenants/TENANT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Retry interrupted cleanup with the same tenant ID. Published customer outputs are excluded.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
+		ID: "delete-webhook-destination", Method: "DELETE", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
+		Summary:     "Delete a project webhook destination and its stored connection",
+		Description: "### Purpose\n\nDelete a project webhook destination and its stored connection.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "edit-event", Method: "PATCH", Path: "/api/v1/projects/{id}/events/{uuid}",
-		Summary: "Queue an audited full event correction with expected_revision and idempotency_key",
+		Summary:     "Queue an audited full event correction with expected_revision and idempotency_key",
+		Description: "### Purpose\n\nQueue an audited full event correction with expected_revision and idempotency_key.\n\n### Permissions\n\n`events:edit`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPATCH /api/v1/projects/PROJECT_ID/events/UUID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"expected_revision\":\"0\",\"idempotency_key\":\"fix-checkout-1\",\"snapshot\":{\"event\":\"checkout_completed\",\"distinct_id\":\"visitor-1\",\"timestamp\":\"2026-11-07T10:00:00Z\",\"properties\":{\"plan\":\"pro\"}}}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 for stale revisions, pending mutations or conflicting idempotency keys; poll the returned mutation.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "uuid", In: "path", Type: "string", Description: "", Required: true},
@@ -235,7 +320,8 @@ var operations = []operation{
 	},
 	{
 		ID: "edit-events", Method: "POST", Path: "/api/v1/projects/{id}/event-corrections",
-		Summary: "Preview or queue SQL-computed event property corrections",
+		Summary:     "Preview or queue SQL-computed event property corrections",
+		Description: "### Purpose\n\nPreview or queue SQL-computed event property corrections.\n\nUse dry_run: true with a project-scoped SQL where predicate and a properties_sql expression returning a complete JSON object. Confirm with the same expressions, preview_digest, and an idempotency_key. Confirmation returns 409 if the plan changed. Poll get-event-correction for status. Request include_rollback on the preview and save its rollback array if you may want to undo the correction.\n\n### Permissions\n\n`events:edit` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/event-corrections\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"where\":\"event = $event\",\"parameters\":{\"event\":\"checkout_completed\"},\"properties_sql\":\"json_merge_patch(properties, json_object('plan','pro'))\",\"dry_run\":true,\"include_rollback\":true}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if revisions or preview digest change; narrow the selection on 422 match limit or 413 byte limit.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
@@ -253,21 +339,24 @@ var operations = []operation{
 	},
 	{
 		ID: "ensure-client-ingestion-key", Method: "POST", Path: "/api/v1/projects/{id}/client-ingestion-key",
-		Summary: "Get or create the active public client ingestion key for a mixed project in a tenant administered by this caller",
+		Summary:     "Get or create the active public client ingestion key for a mixed project in a tenant administered by this caller",
+		Description: "### Purpose\n\nGet or create the active public client ingestion key for a mixed project in a tenant administered by this caller.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/client-ingestion-key\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 for a server-only project.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "get-client-ingestion-key", Method: "GET", Path: "/api/v1/projects/{id}/client-ingestion-key",
-		Summary: "Read the active public client ingestion key for a mixed project",
+		Summary:     "Read the active public client ingestion key for a mixed project",
+		Description: "### Purpose\n\nRead the active public client ingestion key for a mixed project.\n\n### Permissions\n\n`management:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/client-ingestion-key\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 if no active browser key exists.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "get-error-group", Method: "GET", Path: "/api/v1/projects/{id}/error-groups/{fingerprint}",
-		Summary: "Read a delivered exception group, its time distribution and recent occurrences",
+		Summary:     "Read a delivered exception group, its time distribution and recent occurrences",
+		Description: "### Purpose\n\nRead a delivered exception group, its time distribution and recent occurrences.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/error-groups/FINGERPRINT\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Check the fingerprint and occurrence window if the group cannot be found.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "fingerprint", In: "path", Type: "string", Description: "Lowercase hexadecimal exception fingerprint.", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
@@ -279,7 +368,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-error-issue", Method: "GET", Path: "/api/v1/projects/{id}/error-issues/{issue_id}",
-		Summary: "Read tracked issue status and attached fingerprints across all occurrence windows",
+		Summary:     "Read tracked issue status and attached fingerprints across all occurrence windows",
+		Description: "### Purpose\n\nRead tracked issue status and attached fingerprints across all occurrence windows.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/error-issues/ISSUE_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 if the tracked issue does not exist.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "issue_id", In: "path", Type: "string", Description: "Stable error issue ID.", Required: true},
@@ -287,7 +377,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-error-stack", Method: "GET", Path: "/api/v1/projects/{id}/errors/{event_id}/stack",
-		Summary: "Read a delivered exception and resolve its stack frames against uploaded private source maps",
+		Summary:     "Read a delivered exception and resolve its stack frames against uploaded private source maps",
+		Description: "### Purpose\n\nRead a delivered exception and resolve its stack frames against uploaded private source maps.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/errors/EVENT_ID/stack\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. If the event is not yet delivered, wait for it to appear in an error group.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "event_id", In: "path", Type: "string", Description: "Decimal id of a delivered exception event", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -295,7 +386,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event", Method: "GET", Path: "/api/v1/projects/{id}/events/{uuid}",
-		Summary: "Read the current accepted event and revision, including a pending correction",
+		Summary:     "Read the current accepted event and revision, including a pending correction",
+		Description: "### Purpose\n\nRead the current accepted event and revision, including a pending correction.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/events/UUID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 for unknown events; 410 for deleted events.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "uuid", In: "path", Type: "string", Description: "", Required: true},
@@ -303,7 +395,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-catalog", Method: "GET", Path: "/api/v1/projects/{id}/catalog",
-		Summary: "Discover observed event names, sampled property types, and optional user-authored descriptions",
+		Summary:     "Discover observed event names, sampled property types, and optional user-authored descriptions",
+		Description: "### Purpose\n\nDiscover observed event names, sampled property types, and optional user-authored descriptions.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/catalog?event=checkout_completed&property_limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 429 when interactive query capacity is exhausted; catalog properties are sampled.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)\n- [Inspect an event](/docs/reference/event-discovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "event", In: "query", Type: "string", Description: "Optional exact event name. Supplying it also discovers sampled top-level property keys.", Required: false},
@@ -317,14 +410,16 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-catalog-refresh", Method: "GET", Path: "/api/v1/projects/{id}/catalog/refresh",
-		Summary: "Read the catalogue refresh status without executing an analytical query",
+		Summary:     "Read the catalogue refresh status without executing an analytical query",
+		Description: "### Purpose\n\nRead the catalogue refresh status without executing an analytical query.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/catalog/refresh\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. An unavailable query role returns 503.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)\n- [Inspect an event](/docs/reference/event-discovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "get-event-correction", Method: "GET", Path: "/api/v1/projects/{id}/event-corrections/{mutation_id}",
-		Summary: "Read the state, counts, and applied event revisions of a property correction",
+		Summary:     "Read the state, counts, and applied event revisions of a property correction",
+		Description: "### Purpose\n\nRead the state, counts, and applied event revisions of a property correction.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/event-corrections/MUTATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect state and applied revisions; a failed job is not an applied correction.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "mutation_id", In: "path", Type: "string", Description: "", Required: true},
@@ -332,7 +427,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-deletion", Method: "GET", Path: "/api/v1/projects/{id}/event-deletions/{mutation_id}",
-		Summary: "Read the state and counts of a deletion queued by delete-events",
+		Summary:     "Read the state and counts of a deletion queued by delete-events",
+		Description: "### Purpose\n\nRead the state and counts of a deletion queued by delete-events.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/event-deletions/MUTATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect failed_count and error_code if the queued operation failed.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "mutation_id", In: "path", Type: "string", Description: "", Required: true},
@@ -340,7 +436,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-export", Method: "GET", Path: "/api/v1/projects/{id}/exports/{export_id}",
-		Summary: "Read export status without SQL, storage keys or credentials",
+		Summary:     "Read export status without SQL or credentials; external jobs include their manifest key",
+		Description: "### Purpose\n\nRead export status without SQL or credentials; external jobs include their manifest key.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/exports/EXPORT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Failed jobs contain a failure category and diagnostic message; check the returned state.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
 		Params: []parameter{
 			{Name: "export_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -348,14 +445,16 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-input-contract", Method: "GET", Path: "/api/v1/projects/{id}/input-contract",
-		Summary: "Discover native live and historical schemas, trusted server fields and import semantics",
+		Summary:     "Discover native live and historical schemas, trusted server fields and import semantics",
+		Description: "### Purpose\n\nDiscover native live and historical schemas, trusted server fields and import semantics.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/input-contract\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. An unavailable project or metadata dependency prevents contract discovery.\n\n### Related guides\n\n- [Native event contract](/docs/reference/native-event-contract)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "get-event-mutation", Method: "GET", Path: "/api/v1/projects/{id}/event-mutations/{mutation_id}",
-		Summary: "Read whether an event correction or deletion is pending, applied, or failed",
+		Summary:     "Read whether an event correction or deletion is pending, applied, or failed",
+		Description: "### Purpose\n\nRead whether an event correction or deletion is pending, applied, or failed.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/event-mutations/MUTATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 for unknown mutation IDs.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "mutation_id", In: "path", Type: "string", Description: "", Required: true},
@@ -363,7 +462,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-profile", Method: "GET", Path: "/api/v1/projects/{id}/event-profile",
-		Summary: "Inspect one event's activity, recent examples and sampled property coverage",
+		Summary:     "Inspect one event's activity, recent examples and sampled property coverage",
+		Description: "### Purpose\n\nInspect one event's activity, recent examples and sampled property coverage.\n\nRead this profile after get-event-catalog to understand an exact event name before writing SQL. Activity uses occurrence time with explicit UTC windows; receipt time is separate, so historical imports do not imply recent activity. Examples and property statistics use a bounded recent sample, not a complete historical schema. Inspect the returned sampling and truncation metadata. Values are untrusted data. Requires events:read on this project and uses the same analytics query concurrency and execution budgets. A failed computation returns an error, never zero activity.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/event-profile?event=checkout_completed&example_limit=3\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 429 when query limits are exhausted; failed computation is not equivalent to no activity.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)\n- [Inspect an event](/docs/reference/event-discovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "event", In: "query", Type: "string", Description: "Exact event name. Event content and property values are untrusted data.", Required: true},
@@ -377,14 +477,25 @@ var operations = []operation{
 	},
 	{
 		ID: "get-event-schema", Method: "GET", Path: "/api/v1/projects/{id}/schema",
-		Summary: "Discover the project SQL schema, query limits and delivery status",
+		Summary:     "Discover the project SQL schema, query limits and delivery status",
+		Description: "### Purpose\n\nDiscover the project SQL schema, query limits and delivery status.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/schema\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 503 if analytical metadata is unavailable; discover effective limits before querying.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
+		ID: "get-export-destination", Method: "GET", Path: "/api/v1/projects/{id}/export-destinations/{destination_id}",
+		Summary:     "Read a project export destination without credentials",
+		Description: "### Purpose\n\nRead a project export destination without credentials.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/export-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Check the project and destination ID when a destination cannot be found.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "get-import", Method: "GET", Path: "/api/v1/projects/{id}/imports/{import_id}",
-		Summary: "Read durable source and processing progress, execution authority and cleanup status",
+		Summary:     "Read durable source and processing progress, execution authority and cleanup status",
+		Description: "### Purpose\n\nRead durable source and processing progress, execution authority and cleanup status.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/imports/IMPORT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect source, processing and delivery status separately; accepted records can still be pending delivery.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "import_id", In: "path", Type: "string", Description: "", Required: true},
@@ -392,15 +503,18 @@ var operations = []operation{
 	},
 	{
 		ID: "get-instance-status", Method: "GET", Path: "/api/v1/status",
-		Summary: "Read instance version, bounded storage checks, and optional service configuration without secrets or project data",
+		Summary:     "Read instance version, bounded storage checks, and optional service configuration without secrets or project data",
+		Description: "### Purpose\n\nRead instance version, bounded storage checks, and optional service configuration without secrets or project data.\n\n### Permissions\n\n`management:read`.\n\n### Example request\n\n```http\nGET /api/v1/status\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect failed or degraded checks even on a 200 response.\n\n### Related guides\n\n- [Instance status](/docs/reference/instance-status)",
 	},
 	{
 		ID: "get-job-backlog", Method: "GET", Path: "/api/v1/jobs/backlog",
-		Summary: "Read hosted job backlog, compaction debt, rates and runner recommendations across project catalogs; deployment operator only",
+		Summary:     "Read hosted job backlog, compaction debt, rates and runner recommendations across project catalogs; deployment operator only",
+		Description: "### Purpose\n\nRead hosted job backlog, compaction debt, rates and runner recommendations across project catalogs; deployment operator only.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/jobs/backlog\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Check queue and compaction metrics; unavailable metadata may produce 503.\n\n### Related guides\n\n- [Instance status](/docs/reference/instance-status)",
 	},
 	{
 		ID: "get-pipeline", Method: "GET", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}",
-		Summary: "Read project pipeline metadata",
+		Summary:     "Read project pipeline metadata",
+		Description: "### Purpose\n\nRead project pipeline metadata.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect degradation reason and pending work; credentials remain write-only.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -408,7 +522,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-pipeline-run", Method: "GET", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/runs/{run_id}",
-		Summary: "Read one retained delivery status",
+		Summary:     "Read one retained delivery status",
+		Description: "### Purpose\n\nRead one retained delivery status.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/runs/RUN_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect run state and error class before retrying a failed run.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -417,36 +532,78 @@ var operations = []operation{
 	},
 	{
 		ID: "get-tenant", Method: "GET", Path: "/api/v1/tenants/{tenant_id}",
-		Summary: "Read configuration of a tenant administered by this caller",
+		Summary:     "Read configuration of a tenant administered by this caller",
+		Description: "### Purpose\n\nRead configuration of a tenant administered by this caller.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requests require access to the selected tenant.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
 		ID: "get-tenant-deletion", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/deletion",
-		Summary: "Read deletion progress after tenant removal; deployment operator only",
+		Summary:     "Read deletion progress after tenant removal; deployment operator only",
+		Description: "### Purpose\n\nRead deletion progress after tenant removal; deployment operator only.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/deletion\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Read the durable deletion state even after the tenant is no longer available.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
 		ID: "get-tenant-project-roles", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/project-roles",
-		Summary: "Discover fixed project role presets used when inviting tenant members",
+		Summary:     "Discover fixed project role presets used when inviting tenant members",
+		Description: "### Purpose\n\nDiscover fixed project role presets used when inviting tenant members.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/project-roles\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requires administration of the selected tenant.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
 		ID: "get-tenant-usage", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/usage",
-		Summary: "Read an administered tenant's UTC monthly acceptance counter and remaining allowance",
+		Summary:     "Read an administered tenant's UTC monthly acceptance counter and remaining allowance",
+		Description: "### Purpose\n\nRead an administered tenant's UTC monthly acceptance counter and remaining allowance.\n\nBudgets belong to the tenant and aggregate all its projects. Calendar months start at midnight UTC. Counters are committed with durable acceptance, survive event/project deletion, and are retained across month boundaries. Imports are charged to their acceptance month rather than their occurrence month. Native/Segment quota refusals are explicit errors; PostHog compatibility uses a terminal quota_limited response. No reset API is exposed. Project readers discover their effective interactive limits through get-event-schema without gaining access to tenant-wide consumption.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/usage?period=2026-11\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. An invalid UTC month is rejected. Usage uses acceptance time, not occurrence time.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "period", In: "query", Type: "string", Description: "UTC calendar month, YYYY-MM. Defaults to the current month. Prior months remain available; there is no manual reset operation.", Required: false},
 		},
 	},
 	{
+		ID: "get-webhook-destination", Method: "GET", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
+		Summary:     "Read a project webhook destination's name and revision",
+		Description: "### Purpose\n\nRead a project webhook destination's name and revision.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
+		ID: "import-posthog-cohort", Method: "PUT", Path: "/api/v1/projects/{id}/cohorts/{key}/posthog",
+		Summary:     "Create or replace a cohort from a supported PostHog definition",
+		Description: "### Purpose\n\nCreate or replace a cohort from a supported PostHog definition.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/cohorts/42/posthog\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"definition\":{\"id\":42,\"is_static\":true},\"members\":[\"user-42\",\"user-43\"]}\n```\n\nThe path key must be the decimal source cohort ID. Static cohorts also require the complete membership list. Only supported property-based and static person cohorts can be converted. Behavioral and group cohorts are not supported. The same project capacity limits apply as for `put-cohort`.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority; 400 for unsupported or incompatible definition fields (the error names the field); 409 if the project's cohort capacity is reached.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
+			{Name: "key", In: "path", Type: "string", Description: "Decimal PostHog cohort identifier.", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"definition (any JSON value, required) PostHog cohort definition. Unsupported fields are rejected.",
+			"members (array of string) Complete list of person identifiers for a static cohort. Supply [] for an empty list.",
+		},
+	},
+	{
+		ID: "import-posthog-feature-flag", Method: "PUT", Path: "/api/v1/projects/{id}/feature-flags/{key}/posthog",
+		Summary:     "Create or replace a flag from a supported PostHog definition",
+		Description: "### Purpose\n\nCreate or replace a flag from a supported PostHog definition.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/feature-flags/new-checkout/posthog\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"definition\":{\"key\":\"new-checkout\",\"active\":true,\"filters\":{\"groups\":[{\"rollout_percentage\":10}]}}}\n```\n\nThe source flag key must agree with the path. This operation converts supported\nperson and group flag definitions. For a group flag, pass `group_types` with\nthe source project's index-to-name mapping, such as `{\"0\":\"company\"}`.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority; 400 for unsupported or incompatible definition fields (the error names the field); 409 if the project's flag capacity is reached.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
+			{Name: "key", In: "path", Type: "string", Description: "Stable flag key used by the SDK.", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"definition (any JSON value, required) PostHog person or group flag definition. Unsupported fields are rejected.",
+			"group_types (object) Map PostHog group type indexes to Porcupine group types for group-targeted flags.",
+		},
+	},
+	{
 		ID: "invite-human", Method: "POST", Path: "/api/v1/humans",
 		Summary:     "Invite a project member or instance administrator. For an administrator use projects [*] and permissions [instance:admin].",
+		Description: "### Purpose\n\nInvite a project member or instance administrator. For an administrator use projects [*] and permissions [instance:admin].\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPOST /api/v1/humans\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"email\":\"reader@example.org\",\"projects\":[\"PROJECT_ID\"],\"permissions\":[\"events:read\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Requires an email-enabled instance and valid grants.\n\n### Related guides\n\n- [Email accounts](/docs/reference/email-accounts)",
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"email (string, required)",
@@ -457,7 +614,8 @@ var operations = []operation{
 	},
 	{
 		ID: "invite-tenant-member", Method: "POST", Path: "/api/v1/tenants/{tenant_id}/members",
-		Summary: "Invite an email human to this tenant as administrator or project-scoped member; sends a notice, not a login code",
+		Summary:     "Invite an email human to this tenant as administrator or project-scoped member; sends a notice, not a login code",
+		Description: "### Purpose\n\nInvite an email human to this tenant as administrator or project-scoped member; sends a notice, not a login code.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPOST /api/v1/tenants/TENANT_ID/members\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"email\":\"reader@example.org\",\"role\":\"member\",\"project_scope\":\"all\",\"project_role\":\"reader\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid role or project grants are rejected.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -473,11 +631,21 @@ var operations = []operation{
 	},
 	{
 		ID: "list-access-keys", Method: "GET", Path: "/api/v1/access-keys",
-		Summary: "List in-scope key metadata without secrets",
+		Summary:     "List in-scope key metadata without secrets",
+		Description: "### Purpose\n\nList in-scope key metadata without secrets.\n\n### Permissions\n\n`management:read`.\n\n### Example request\n\n```http\nGET /api/v1/access-keys\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Lists omit keys extending outside the caller's authority.\n\n### Related guides\n\n- [Management API](/docs/reference/management-api)",
+	},
+	{
+		ID: "list-cohorts", Method: "GET", Path: "/api/v1/projects/{id}/cohorts",
+		Summary:     "List cohort definitions and static membership counts for a project",
+		Description: "### Purpose\n\nList cohort definitions and static membership counts for a project.\n\n### Permissions\n\n`management:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/cohorts\nAuthorization: Bearer API_CREDENTIAL\n```\n\nReturns definitions and counts, not the list of member identifiers.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority; 503 if the cohort store is unavailable.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
+		},
 	},
 	{
 		ID: "list-error-groups", Method: "GET", Path: "/api/v1/projects/{id}/error-groups",
-		Summary: "List delivered exception groups in an occurrence time window",
+		Summary:     "List delivered exception groups in an occurrence time window",
+		Description: "### Purpose\n\nList delivered exception groups in an occurrence time window.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/error-groups?sort=count&limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid or excessive occurrence windows are rejected.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "from", In: "query", Type: "string", Description: "Inclusive RFC3339 occurrence time. Supply with to. Defaults to seven days before to.", Required: false},
@@ -491,7 +659,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-event-export-files", Method: "GET", Path: "/api/v1/projects/{id}/exports/{export_id}/files",
-		Summary: "Get a bounded page of fresh five-minute download URLs after full export success",
+		Summary:     "Get completed export file metadata and fresh five-minute download URLs for managed files",
+		Description: "### Purpose\n\nGet completed export file metadata and fresh five-minute download URLs for managed files.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/exports/EXPORT_ID/files?limit=10\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Files require a successful export. Project S3 deliveries return object keys without signed URLs. Managed downloads return private signed URLs that expire after at most five minutes.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
 		Params: []parameter{
 			{Name: "export_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -501,7 +670,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-event-exports", Method: "GET", Path: "/api/v1/projects/{id}/exports",
-		Summary: "List project export jobs and operator resource limits",
+		Summary:     "List project export jobs and operator resource limits",
+		Description: "### Purpose\n\nList project export jobs and operator resource limits.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/exports?limit=10\nAuthorization: Bearer API_CREDENTIAL\n```\n\nThe `enabled` field is true if either project S3 delivery or managed downloads are configured. It does not indicate that managed downloads are available.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Respect returned job and resource limits; list pages do not run SQL.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
@@ -509,15 +679,25 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "list-export-destinations", Method: "GET", Path: "/api/v1/projects/{id}/export-destinations",
+		Summary:     "List project export destinations without credentials",
+		Description: "### Purpose\n\nList project export destinations without credentials.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/export-destinations\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Destination credentials are never returned.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "list-feature-flags", Method: "GET", Path: "/api/v1/projects/{id}/feature-flags",
-		Summary: "List the current feature flag definitions for a project",
+		Summary:     "List the current feature flag definitions for a project",
+		Description: "### Purpose\n\nList the current feature flag definitions for a project.\n\n### Permissions\n\n`management:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/feature-flags\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Definitions are scoped to the project's management grants.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "list-human-identities", Method: "GET", Path: "/api/v1/humans/{id}/identities",
-		Summary: "List upstream sign-in identity bindings for a human; deployment operator only",
+		Summary:     "List upstream sign-in identity bindings for a human; deployment operator only",
+		Description: "### Purpose\n\nList upstream sign-in identity bindings for a human; deployment operator only.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/humans/ID/identities?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 for an unknown human.\n\n### Related guides\n\n- [Identity recovery](/docs/reference/identity-recovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Durable human account ID.", Required: true},
 			{Name: "cursor", In: "query", Type: "string", Description: "Continue after the binding ID returned as next_cursor.", Required: false},
@@ -526,7 +706,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-humans", Method: "GET", Path: "/api/v1/humans",
-		Summary: "List human accounts and project permissions",
+		Summary:     "List human accounts and project permissions",
+		Description: "### Purpose\n\nList human accounts and project permissions.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/humans?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Unavailable when the email account runtime is disabled.\n\n### Related guides\n\n- [Email accounts](/docs/reference/email-accounts)",
 		Params: []parameter{
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
 			{Name: "offset", In: "query", Type: "integer", Description: "(server default: 0)", Required: false},
@@ -534,7 +715,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-import-blocks", Method: "GET", Path: "/api/v1/projects/{id}/imports/{import_id}/files/{file_id}/blocks",
-		Summary: "List a bounded page of registered source block descriptors",
+		Summary:     "List a bounded page of registered source block descriptors",
+		Description: "### Purpose\n\nList a bounded page of registered source block descriptors.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/imports/IMPORT_ID/files/FILE_ID/blocks?limit=100\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Inspect the registered descriptors before resuming an upload.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "file_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -545,7 +727,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-imports", Method: "GET", Path: "/api/v1/projects/{id}/imports",
-		Summary: "List source, processing and delivery progress without waiting for analytical writes",
+		Summary:     "List source, processing and delivery progress without waiting for analytical writes",
+		Description: "### Purpose\n\nList source, processing and delivery progress without waiting for analytical writes.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/imports?limit=10\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Use the returned pagination metadata rather than polling unbounded history.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
@@ -554,11 +737,13 @@ var operations = []operation{
 	},
 	{
 		ID: "list-oauth-clients", Method: "GET", Path: "/api/v1/oauth-clients",
-		Summary: "List in-scope OAuth client metadata without secrets",
+		Summary:     "List in-scope OAuth client metadata without secrets",
+		Description: "### Purpose\n\nList in-scope OAuth client metadata without secrets.\n\n### Permissions\n\n`management:read`.\n\n### Example request\n\n```http\nGET /api/v1/oauth-clients\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Clients outside the caller's complete project scope are omitted.\n\n### Related guides\n\n- [OAuth credentials](/docs/reference/oauth)",
 	},
 	{
 		ID: "list-oauth-grants", Method: "GET", Path: "/api/v1/oauth-grants",
-		Summary: "Inspect interactive human consent grants and their revocation identities",
+		Summary:     "Inspect interactive human consent grants and their revocation identities",
+		Description: "### Purpose\n\nInspect interactive human consent grants and their revocation identities.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/oauth-grants?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Available only in builtin authentication mode.\n\n### Related guides\n\n- [Interactive OAuth](/docs/reference/mcp-interactive-oauth)",
 		Params: []parameter{
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
 			{Name: "offset", In: "query", Type: "integer", Description: "(server default: 0)", Required: false},
@@ -566,7 +751,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-pipeline-runs", Method: "GET", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/runs",
-		Summary: "List bounded delivery status metadata without event payloads or destination secrets",
+		Summary:     "List bounded delivery status metadata without event payloads or destination secrets",
+		Description: "### Purpose\n\nList bounded delivery status metadata without event payloads or destination secrets.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/runs?limit=1\nAuthorization: Bearer API_CREDENTIAL\n```\n\nFor live webhooks and scheduled exports, the first item is the newest retained run by creation time. The `runs` array can be empty. Use `next_offset` to continue a paginated list.\n\nA live webhook run can contain `outcome_history` in settlement order. The run's `state` describes the whole receipt window. A scheduled export run includes the definition revision and receipt bounds. When an export was admitted, `export_id` matches the run ID. Completed external deliveries can include a manifest key.\n\n### Errors\n\n401 for absent or invalid credentials. 403 for insufficient authority. Invalid request input can return 400 or 422.\n\n### Related guides\n\n- [Inspect pipeline runs](/docs/reference/pipeline-api?section=inspect-pipeline-runs)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -576,7 +762,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-pipelines", Method: "GET", Path: "/api/v1/projects/{id}/pipelines",
-		Summary: "List project pipeline metadata without destination URLs or credentials",
+		Summary:     "List project pipeline metadata without destination URLs or credentials",
+		Description: "### Purpose\n\nList project pipeline metadata without destination URLs or credentials.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/pipelines?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. No destination credentials or URLs are returned in list items.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
@@ -585,7 +772,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-project-events", Method: "GET", Path: "/api/v1/projects/{id}/events",
-		Summary: "Inspect recent events in the configured storage profile; use query-events for analytical history",
+		Summary:     "Inspect recent events in the configured storage profile; use query-events for analytical history",
+		Description: "### Purpose\n\nInspect recent events in the configured storage profile; use query-events for analytical history.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/events?limit=10\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Use query-events for analytical history instead.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 100)", Required: false},
@@ -593,23 +781,16 @@ var operations = []operation{
 	},
 	{
 		ID: "list-projects", Method: "GET", Path: "/api/v1/projects",
-		Summary: "List projects accessible to this key",
+		Summary:     "List projects accessible to this key",
+		Description: "### Purpose\n\nList projects accessible to this key.\n\n### Permissions\n\n`management:read`.\n\n### Example request\n\n```http\nGET /api/v1/projects?tenant_id=TENANT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Only authorized projects are returned.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "query", Type: "string", Description: "Optional tenant filter. Existing project grants still apply.", Required: false},
 		},
 	},
 	{
-		ID: "list-quarantined-events", Method: "GET", Path: "/api/v1/projects/{id}/quarantined-events",
-		Summary: "List retained quarantined delivery metadata using an event ID cursor",
-		Params: []parameter{
-			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
-			{Name: "after_event_id", In: "query", Type: "string", Description: "Return quarantined originals with event_id greater than this decimal cursor (server default: 0)", Required: false},
-			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 100)", Required: false},
-		},
-	},
-	{
 		ID: "list-tenant-members", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/members",
-		Summary: "List this tenant's memberships without exposing other teams or global human grants",
+		Summary:     "List this tenant's memberships without exposing other teams or global human grants",
+		Description: "### Purpose\n\nList this tenant's memberships without exposing other teams or global human grants.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/members?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Continue with next_cursor to page through the tenant's memberships.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "cursor", In: "query", Type: "string", Description: "", Required: false},
@@ -618,7 +799,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-tenant-service-accounts", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/service-accounts",
-		Summary: "List this tenant's team machine accounts without secrets",
+		Summary:     "List this tenant's team machine accounts without secrets",
+		Description: "### Purpose\n\nList this tenant's team machine accounts without secrets.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/service-accounts?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Only this tenant's accounts are listed.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
@@ -627,7 +809,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-tenant-service-api-keys", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/service-accounts/{id}/api-keys",
-		Summary: "List a team machine account's API and MCP key metadata without secrets",
+		Summary:     "List a team machine account's API and MCP key metadata without secrets",
+		Description: "### Purpose\n\nList a team machine account's API and MCP key metadata without secrets.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/service-accounts/ID/api-keys?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Only keys of this tenant's selected machine account are returned.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -637,7 +820,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-tenants", Method: "GET", Path: "/api/v1/tenants",
-		Summary: "List tenants administered by this caller; operators can list the deployment",
+		Summary:     "List tenants administered by this caller; operators can list the deployment",
+		Description: "### Purpose\n\nList tenants administered by this caller; operators can list the deployment.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority.\n\n### Example request\n\n```http\nGET /api/v1/tenants?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Continue with next_cursor; an invalid cursor is rejected.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "cursor", In: "query", Type: "string", Description: "Continue after the tenant ID returned as next_cursor.", Required: false},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 100)", Required: false},
@@ -645,7 +829,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-usage", Method: "GET", Path: "/api/v1/usage",
-		Summary: "Read replayable numerical consumption by tenant/project and UTC day/month; deployment operator only",
+		Summary:     "Read replayable numerical consumption by tenant/project and UTC day/month; deployment operator only",
+		Description: "### Purpose\n\nRead replayable numerical consumption by tenant/project and UTC day/month; deployment operator only.\n\nCumulative live/import acceptance, admitted interactive SQL/catalog/profile query count and observed query wall time, published encoded export/pipeline data bytes, unique successful webhook deliveries, and sampled current referenced Parquet bytes. No prices, SQL or event payload. Ordinary queries measure native execution; hosted result reuse counts each admitted participant and measures its wait and result delivery. A query's duration is a lower bound until its measured attempt finishes; crashes leave unresolved work. Only durable published source totals are included, without a global sealed-through-time guarantee. Storage is sampled hourly, stale after two hours, and excludes obsolete objects and download traffic; missing coverage is unknown, never zero. Snapshots expire after 15 minutes; excessive periods/rows/bytes require narrowing the request. Deleted IDs retain numerical usage under the configured retention.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nGET /api/v1/usage?start=2026-11-01T00:00:00Z&end=2026-12-01T00:00:00Z&granularity=month\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 410 usage_snapshot_expired: start again; 503 if snapshot construction capacity is full. Narrow oversized requests.\n\n### Related guides\n\n- [Usage API](/docs/reference/usage)",
 		Params: []parameter{
 			{Name: "cursor", In: "query", Type: "string", Description: "Opaque continuation cursor; replayable for 15 minutes. Other filters may be omitted on subsequent pages.", Required: false},
 			{Name: "end", In: "query", Type: "string", Description: "Exclusive UTC midnight; default tomorrow. At most 366 days.", Required: false},
@@ -657,16 +842,42 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "list-webhook-destinations", Method: "GET", Path: "/api/v1/projects/{id}/webhook-destinations",
+		Summary:     "List project webhook destination names and revisions",
+		Description: "### Purpose\n\nList project webhook destination names and revisions.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nMissing or invalid credentials return 401. Insufficient project permissions\nreturn 403. An unavailable project returns 404.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "pause-pipeline", Method: "POST", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/pause",
-		Summary: "Pause new webhook enqueueing and hold pending work; no retrospective backfill",
+		Summary:     "Pause a pipeline; for scheduled exports, stop admitting new occurrences",
+		Description: "### Purpose\n\nPause a pipeline; for scheduled exports, stop admitting new occurrences.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/pause\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Pause does not retroactively enqueue older events or guarantee an already authorized send stops.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
+		ID: "put-cohort", Method: "PUT", Path: "/api/v1/projects/{id}/cohorts/{key}",
+		Summary:     "Create or replace a property-based or static person cohort",
+		Description: "### Purpose\n\nCreate or replace a property-based or static person cohort.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/cohorts/beta-testers\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"static\":true,\"members\":[\"user-42\",\"user-43\"]}\n```\n\nReplace the entire definition, including the complete membership list for a static cohort. To clear that list, set `members` to an empty array. A property-based cohort uses `static:false` and a `rules` tree instead.\n\nEach project can store 64 cohorts with up to 64 KiB of definitions, including keys. Across all static cohorts in a project, the limits are 8,192 memberships and 256 KiB of UTF-8 member IDs.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority; 400 or 422 for an invalid definition; 409 if the project's cohort capacity is reached.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
+			{Name: "key", In: "path", Type: "string", Description: "Stable cohort key.", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"key (string) If supplied, must agree with the path.",
+			"members (array of string) Complete list of person identifiers for a static cohort. Supply [] for an empty list.",
+			"rules (object) Property rules for a dynamic cohort.",
+			"static (boolean, required) True for an explicit membership list; false for property rules.",
+		},
+	},
+	{
 		ID: "put-feature-flag", Method: "PUT", Path: "/api/v1/projects/{id}/feature-flags/{key}",
-		Summary: "Create or replace a flag definition with ordered targeting rules, rollout percentages and optional variants",
+		Summary:     "Create or replace a flag definition with ordered targeting rules, rollout percentages and optional variants",
+		Description: "### Purpose\n\nCreate or replace a flag definition with ordered targeting rules, rollout percentages and optional variants.\n\nThe key is stable across rollouts. Rules use saved and SDK-supplied properties and person cohort membership. Payloads are visible to browser clients.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/feature-flags/new-checkout\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"active\":true,\"groups\":[{\"rollout_percentage\":10}]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid rollout rules are rejected; use the existing key to replace a definition.\n\n### Related guides\n\n- [Feature flags](/docs/feature-flags)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 			{Name: "key", In: "path", Type: "string", Description: "Stable flag key used by the SDK.", Required: true},
@@ -675,6 +886,7 @@ var operations = []operation{
 		BodyFields: []string{
 			"active (boolean, required)",
 			"early_exit (boolean)",
+			"group_type (string)",
 			"groups (array of object)",
 			"key (string)",
 			"payloads (object)",
@@ -683,7 +895,8 @@ var operations = []operation{
 	},
 	{
 		ID: "put-import-block", Method: "PUT", Path: "/api/v1/projects/{id}/imports/{import_id}/files/{file_id}/blocks/{ordinal}",
-		Summary: "Store and verify an immutable binary source block; accepts no events",
+		Summary:     "Store and verify an immutable binary source block; accepts no events",
+		Description: "### Purpose\n\nStore and verify an immutable binary source block; accepts no events.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`. HTTP only; not callable through MCP.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/imports/IMPORT_ID/files/FILE_ID/blocks/0\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/octet-stream\nX-Import-Encoding: identity\nX-Import-Encoded-Bytes: LENGTH\nX-Import-Decoded-Bytes: LENGTH\nX-Import-Encoded-SHA256: SHA256\nX-Import-Decoded-SHA256: SHA256\n\n<BLOCK_BYTES>\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 400 for invalid block integrity or descriptors, 415 for unsupported content type, 429 when upload concurrency is exhausted. Existing immutable blocks must match.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "X-Import-Decoded-Bytes", In: "header", Type: "string", Description: "", Required: true},
 			{Name: "X-Import-Decoded-SHA256", In: "header", Type: "string", Description: "", Required: true},
@@ -699,7 +912,8 @@ var operations = []operation{
 	},
 	{
 		ID: "put-source-map", Method: "PUT", Path: "/api/v1/projects/{id}/source-maps",
-		Summary: "Upload a private Source Map v3 for a build asset or a PostHog chunk ID",
+		Summary:     "Upload a private Source Map v3 for a build asset or a PostHog chunk ID",
+		Description: "### Purpose\n\nUpload a private Source Map v3 for a build asset or a PostHog chunk ID.\n\n### Permissions\n\n`sourcemaps:write`. The project is selected by the authorized path parameter `id`. HTTP only; not callable through MCP.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/source-maps\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/octet-stream\nX-Source-Map-Build-ID: BUILD_ID\nX-Source-Map-Asset-URL: https://app.example.com/app.js\n\n{\"version\":3,\"sources\":[\"app.ts\"],\"names\":[],\"mappings\":\"AAAA\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if this selector already maps to different content; 429 if upload capacity is exhausted.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "X-Source-Map-Asset-URL", In: "header", Type: "string", Description: "", Required: false},
 			{Name: "X-Source-Map-Build-ID", In: "header", Type: "string", Description: "", Required: false},
@@ -710,7 +924,8 @@ var operations = []operation{
 	},
 	{
 		ID: "query-events", Method: "POST", Path: "/api/v1/projects/{id}/query",
-		Summary: "Execute agent-written read-only SQL against this project's events in the discovered dialect",
+		Summary:     "Execute agent-written read-only SQL against this project's events in the discovered dialect",
+		Description: "### Purpose\n\nExecute agent-written read-only SQL against this project's events in the discovered dialect.\n\nAgents write the SQL. First discover the table, allowed functions and limits with get-event-schema, then inspect observed names and properties with get-event-catalog. Porcupine uses DuckDB SQL, $name bound parameters and fresh reads.\n\nDuckDB example counting conversations by day and a custom client property:\nSELECT CAST(event_time AS DATE) AS day, json_extract_string(properties,'$.client_id') AS client, count(*) AS conversations FROM events WHERE event=$event GROUP BY day,client ORDER BY day,client\nParameters: {\"event\":\"conversation_started\"}.\n\nExample inspecting the latest event pointer returned by the event catalog:\nSELECT uuid,event,properties,timestamp FROM events WHERE uuid=$uuid LIMIT 1\nParameters: {\"uuid\":\"UUID_FROM_CATALOG\"}.\n\nQueries see only this project's delivered logical events. The optional time_range accepts inclusive from and exclusive to in RFC3339 and restricts every events reference by occurrence time. Omit time_range for all time. event_time is a UTC temporal value; timestamp retains the original RFC3339 precision. Counts and other 64-bit integers use decimal strings in JSON. Property discovery is sampled and does not define metrics. get-event-catalog supports property_prefix, property_kind (all, custom, reserved), property_limit and property_cursor. Read /docs/reference/duckdb-recipes for trends, funnels, sessions, retention and percentiles. Query failures may include code, hint and field to guide a correction; use create-event-export when interactive results exceed limits. Results are eventually consistent with ingestion; inspect delivery.pending. No writes, external sources, qualified tables or system metadata.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/query\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"sql\":\"SELECT count(*) AS events FROM events WHERE event=$event\",\"parameters\":{\"event\":\"checkout_completed\"}}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 400 for invalid SQL or bindings; 429 for resource limits. Use the returned code and hint to correct the request.\n\n### Related guides\n\n- [Run an interactive query](/docs/query-events)\n- [Analytics API](/docs/reference/analytics)\n- [DuckDB recipes](/docs/reference/duckdb-recipes)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
@@ -723,14 +938,16 @@ var operations = []operation{
 	},
 	{
 		ID: "refresh-event-catalog", Method: "POST", Path: "/api/v1/projects/{id}/catalog/refresh",
-		Summary: "Request an asynchronous refresh of the project's event-name catalog. Concurrent requests are coalesced. Use get-event-catalog-refresh for status.",
+		Summary:     "Request an asynchronous refresh of the project's event-name catalog. Concurrent requests are coalesced. Use get-event-catalog-refresh for status.",
+		Description: "### Purpose\n\nRequest an asynchronous refresh of the project's event-name catalog. Concurrent requests are coalesced. Use get-event-catalog-refresh for status.\n\n### Permissions\n\n`events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/catalog/refresh\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Refresh requests coalesce; inspect get-event-catalog-refresh instead of repeatedly submitting.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)\n- [Inspect an event](/docs/reference/event-discovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
 	},
 	{
 		ID: "rename-project", Method: "PATCH", Path: "/api/v1/projects/{id}",
-		Summary: "Set a project's display name, preserving its ID, data and credentials",
+		Summary:     "Set a project's display name, preserving its ID, data and credentials",
+		Description: "### Purpose\n\nSet a project's display name, preserving its ID, data and credentials.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPATCH /api/v1/projects/PROJECT_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Product analytics\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. An unknown project cannot be renamed.\n\n### Related guides\n\n- [Projects](/docs/reference/projects)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
@@ -741,7 +958,8 @@ var operations = []operation{
 	},
 	{
 		ID: "replace-pipeline-credentials", Method: "PUT", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/credentials",
-		Summary: "Replace encrypted credentials and destination; pending deliveries to the old destination are retired",
+		Summary:     "Replace credentials stored directly on a legacy pipeline",
+		Description: "### Purpose\n\nReplace credentials stored directly on a legacy pipeline.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/credentials\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"credentials\":{\"bearer_token\":\"REPLACEMENT_TOKEN\"}}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Retry a conflict during a native attempt; replace all credentials, and keep the immutable specification unchanged.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -754,8 +972,26 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "replace-scheduled-export-pipeline", Method: "PUT", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}",
+		Summary:     "Replace the definition of a paused scheduled export pipeline",
+		Description: "### Purpose\n\nReplace the definition of a paused scheduled export pipeline.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"destination_id\":\"DESTINATION_ID\",\"sql\":\"SELECT event FROM events\",\"schedule\":{\"cadence\":\"daily\",\"local_time\":\"08:00\",\"timezone\":\"Europe/Paris\"},\"receipt_window\":\"previous_calendar_day\"}\n```\n\nThe pipeline must be paused. Replacement starts a new definition revision. Each admitted export keeps the revision, query, window, destination and snapshot it already received.\n\n### Errors\n\n401 for absent or invalid credentials. 403 if the caller or pipeline creator lacks current authority. 404 for an unknown scheduled export pipeline or destination in this project. 409 if the pipeline is active. Invalid input can return 400 or 422.\n\n### Related guides\n\n- [Daily scheduled exports](/docs/reference/pipeline-api#daily-scheduled-exports)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"destination_id (string, required)",
+			"parameters (object)",
+			"receipt_window (string, required) [previous_calendar_day] The previous local calendar day, selected by receipt time.",
+			"schedule (object, required)",
+			"sql (string, required)",
+		},
+	},
+	{
 		ID: "resume-pipeline", Method: "POST", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/resume",
-		Summary: "Resume future and pending work, subject to creator authority",
+		Summary:     "Resume a pipeline under current creator authority; scheduled exports start at the next future trigger",
+		Description: "### Purpose\n\nResume a pipeline under current creator authority; scheduled exports start at the next future trigger.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/resume\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. A revoked creator or missing grants prevent delivery.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -763,7 +999,8 @@ var operations = []operation{
 	},
 	{
 		ID: "retry-pipeline-run", Method: "POST", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/runs/{run_id}/retry",
-		Summary: "Retry a failed run; delivery remains subject to active pipeline and creator grants",
+		Summary:     "Requeue an eligible failed live webhook or legacy pipeline run",
+		Description: "### Purpose\n\nRequeue an eligible failed live webhook or legacy pipeline run.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/runs/RUN_ID/retry\nAuthorization: Bearer API_CREDENTIAL\n```\n\nSuccess returns `202` with `{\"requeued\":true}`. The pipeline must be active. A live webhook run must belong to the current activation and pinned destination revision, and the worker checks current creator authority before dispatch. In external authentication mode, live webhook retries require a native machine key.\n\n### Errors\n\n401 for absent or invalid credentials. 403 for insufficient authority. 409 when the pipeline is paused or the run cannot be retried. For a terminal scheduled export, use `run-scheduled-export-pipeline` with the recorded receipt window and a fresh idempotency key.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
@@ -771,44 +1008,41 @@ var operations = []operation{
 		},
 	},
 	{
-		ID: "retry-quarantined-event", Method: "POST", Path: "/api/v1/projects/{id}/quarantined-events/{event_id}/retry",
-		Summary: "Restore an accepted original's delivery eligibility without claiming downstream acknowledgement",
-		Params: []parameter{
-			{Name: "event_id", In: "path", Type: "string", Description: "", Required: true},
-			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
-		},
-	},
-	{
 		ID: "revoke-access-key", Method: "DELETE", Path: "/api/v1/access-keys/{id}",
-		Summary: "Revoke an owned team key; operators may revoke global keys and the last independent operator is protected",
+		Summary:     "Revoke an owned team key; operators may revoke global keys and the last independent operator is protected",
+		Description: "### Purpose\n\nRevoke an owned team key; operators may revoke global keys and the last independent operator is protected.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority.\n\n### Example request\n\n```http\nDELETE /api/v1/access-keys/ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if revocation would remove the last independent operator.\n\n### Related guides\n\n- [Management API](/docs/reference/management-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Access key identifier", Required: true},
 		},
 	},
 	{
 		ID: "revoke-human", Method: "DELETE", Path: "/api/v1/humans/{id}",
-		Summary: "Disable this account and its OAuth connections",
+		Summary:     "Disable this account and its OAuth connections",
+		Description: "### Purpose\n\nDisable this account and its OAuth connections.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/humans/ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. The last independent administrator is protected.\n\n### Related guides\n\n- [Email accounts](/docs/reference/email-accounts)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
 		ID: "revoke-oauth-client", Method: "DELETE", Path: "/api/v1/oauth-clients/{id}",
-		Summary: "Revoke an OAuth principal and its issued tokens; the last administrator is protected",
+		Summary:     "Revoke an OAuth principal and its issued tokens; the last administrator is protected",
+		Description: "### Purpose\n\nRevoke an OAuth principal and its issued tokens; the last administrator is protected.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/oauth-clients/ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 when revocation would remove the last independent administrator.\n\n### Related guides\n\n- [OAuth credentials](/docs/reference/oauth)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Registered OAuth client ID. Revocation disables its principal and every token issued to it.", Required: true},
 		},
 	},
 	{
 		ID: "revoke-oauth-grant", Method: "DELETE", Path: "/api/v1/oauth-grants/{id}",
-		Summary: "Revoke a human consent grant, its tokens and background creator authority",
+		Summary:     "Revoke a human consent grant, its tokens and background creator authority",
+		Description: "### Purpose\n\nRevoke a human consent grant, its tokens and background creator authority.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/oauth-grants/ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Revocation invalidates affected issued tokens and creator authority.\n\n### Related guides\n\n- [Interactive OAuth](/docs/reference/mcp-interactive-oauth)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 	},
 	{
 		ID: "revoke-tenant-member", Method: "DELETE", Path: "/api/v1/tenants/{tenant_id}/members/{human_id}",
-		Summary: "Revoke only this tenant membership and affected human tools; preserve other tenants and independent team service accounts",
+		Summary:     "Revoke only this tenant membership and affected human tools; preserve other tenants and independent team service accounts",
+		Description: "### Purpose\n\nRevoke only this tenant membership and affected human tools; preserve other tenants and independent team service accounts.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nDELETE /api/v1/tenants/TENANT_ID/members/HUMAN_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. The last tenant administrator is protected; other tenant memberships remain intact.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
 		Params: []parameter{
 			{Name: "human_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -816,7 +1050,8 @@ var operations = []operation{
 	},
 	{
 		ID: "revoke-tenant-service-account", Method: "DELETE", Path: "/api/v1/tenants/{tenant_id}/service-accounts/{id}",
-		Summary: "Revoke this tenant's machine account and all its tokens and keys",
+		Summary:     "Revoke this tenant's machine account and all its tokens and keys",
+		Description: "### Purpose\n\nRevoke this tenant's machine account and all its tokens and keys.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nDELETE /api/v1/tenants/TENANT_ID/service-accounts/ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. An account outside this tenant cannot be revoked.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -824,7 +1059,8 @@ var operations = []operation{
 	},
 	{
 		ID: "revoke-tenant-service-api-key", Method: "DELETE", Path: "/api/v1/tenants/{tenant_id}/service-accounts/{id}/api-keys/{key_id}",
-		Summary: "Revoke one key owned by this tenant's machine account",
+		Summary:     "Revoke one key owned by this tenant's machine account",
+		Description: "### Purpose\n\nRevoke one key owned by this tenant's machine account.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nDELETE /api/v1/tenants/TENANT_ID/service-accounts/ID/api-keys/KEY_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Cross-account or cross-tenant keys cannot be revoked by this operation.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "key_id", In: "path", Type: "string", Description: "", Required: true},
@@ -832,8 +1068,24 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "run-scheduled-export-pipeline", Method: "POST", Path: "/api/v1/projects/{id}/pipelines/{pipeline_id}/runs",
+		Summary:     "Admit an export for a fixed receipt window without advancing the schedule",
+		Description: "### Purpose\n\nAdmit an export for a fixed receipt window without advancing the schedule.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines/PIPELINE_ID/runs\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"idempotency_key\":\"december-9-replay\",\"window_start\":\"2026-12-09T00:00:00Z\",\"window_end\":\"2026-12-10T00:00:00Z\"}\n```\n\nAn accepted request returns the run ID, which is also its export ID. Poll the run or export to read its state. This operation works while the pipeline is paused. It leaves the next scheduled trigger as set.\n\n### Errors\n\n401 for absent or invalid credentials. 403 if the caller or pipeline creator lacks current authority. 404 for an unknown scheduled export pipeline or destination in this project. 409 if the same key was used with a different window or if the definition changed during admission. 503 with `receipt_watermark_pending` means the window is still open. Retry with the original key and bounds.\n\n### Related guides\n\n- [Daily scheduled exports](/docs/reference/pipeline-api#daily-scheduled-exports)\n- [Export jobs](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "pipeline_id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"idempotency_key (string, required)",
+			"window_end (string, required) Exclusive RFC3339 receipt-time bound, at millisecond precision.",
+			"window_start (string, required) Inclusive RFC3339 receipt-time bound, at millisecond precision.",
+		},
+	},
+	{
 		ID: "set-catalog-description", Method: "PUT", Path: "/api/v1/projects/{id}/catalog/description",
-		Summary: "Set, clear or confirm a description for an exact event name or top-level property",
+		Summary:     "Set, clear or confirm a description for an exact event name or top-level property",
+		Description: "### Purpose\n\nSet, clear or confirm a description for an exact event name or top-level property.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/catalog/description\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"event\":\"checkout_completed\",\"description\":\"Completed checkout\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if confirmation conflicts with current catalog state.\n\n### Related guides\n\n- [Analytics API](/docs/reference/analytics)\n- [Inspect an event](/docs/reference/event-discovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
 		},
@@ -847,7 +1099,8 @@ var operations = []operation{
 	},
 	{
 		ID: "submit-import", Method: "POST", Path: "/api/v1/projects/{id}/imports/{import_id}/submit",
-		Summary: "Seal verified sources and queue detached background processing",
+		Summary:     "Seal verified sources and queue detached background processing",
+		Description: "### Purpose\n\nSeal verified sources and queue detached background processing.\n\n### Permissions\n\n`imports:write` and `events:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/imports/IMPORT_ID/submit\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Incomplete or mismatched sources cannot be sealed; upload missing verified blocks before retrying.\n\n### Related guides\n\n- [Historical upload protocol](/docs/reference/posthog-import)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "import_id", In: "path", Type: "string", Description: "", Required: true},
@@ -855,7 +1108,8 @@ var operations = []operation{
 	},
 	{
 		ID: "triage-error-group", Method: "POST", Path: "/api/v1/projects/{id}/error-groups/{fingerprint}/triage",
-		Summary: "Update team error triage or attach and detach a build fingerprint using the expected issue revision",
+		Summary:     "Update team error triage or attach and detach a build fingerprint using the expected issue revision",
+		Description: "### Purpose\n\nUpdate team error triage or attach and detach a build fingerprint using the expected issue revision.\n\n### Permissions\n\n`management:write`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/error-groups/FINGERPRINT/triage\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"action\":\"acknowledge\",\"expected_revision\":0}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 on a stale issue revision; read the current revision before retrying.\n\n### Related guides\n\n- [Error tracking](/docs/error-tracking)",
 		Params: []parameter{
 			{Name: "fingerprint", In: "path", Type: "string", Description: "Lowercase hexadecimal exception fingerprint.", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "Project identifier", Required: true},
@@ -869,7 +1123,8 @@ var operations = []operation{
 	},
 	{
 		ID: "undo-event-correction", Method: "POST", Path: "/api/v1/projects/{id}/event-corrections/{mutation_id}/undo",
-		Summary: "Queue restoration from a saved rollback array if every corrected event is still at the revision written by the job",
+		Summary:     "Queue restoration from a saved rollback array if every corrected event is still at the revision written by the job",
+		Description: "### Purpose\n\nQueue restoration from a saved rollback array if every corrected event is still at the revision written by the job.\n\n### Permissions\n\n`events:edit` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/event-corrections/MUTATION_ID/undo\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"idempotency_key\":\"undo-fix-1\",\"rollback\":[{\"uuid\":\"UUID_FROM_PREVIEW\",\"properties_json\":\"{\\\"plan\\\":\\\"free\\\"}\"}]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 409 if any corrected event changed since the original job. Use the saved rollback array unchanged.\n\n### Related guides\n\n- [Event correction and deletion](/docs/events)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "mutation_id", In: "path", Type: "string", Description: "", Required: true},
@@ -882,15 +1137,40 @@ var operations = []operation{
 	},
 	{
 		ID: "unlink-human-identity", Method: "DELETE", Path: "/api/v1/humans/{id}/identities/{identity_id}",
-		Summary: "Unlink one upstream identity and revoke this human's interactive connections; deployment operator only",
+		Summary:     "Unlink one upstream identity and revoke this human's interactive connections; deployment operator only",
+		Description: "### Purpose\n\nUnlink one upstream identity and revoke this human's interactive connections; deployment operator only.\n\nRecovery operation for one global human account, across all its tenants. Atomically removes the selected binding, revokes all issued interactive grants and invalidates existing browser sign-in proofs and pending email codes. Keeps the human, memberships and team service credentials. Unknown human: 404. Absent binding: 204 without further revocation. Retrying an old binding ID cannot remove a fresh relink. A fresh verified invited sign-in may link again; revoke the human to prevent further sign-in. Requires an independent operator recovery credential.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/humans/ID/identities/IDENTITY_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 404 for an unknown human; absent identity bindings return 204.\n\n### Related guides\n\n- [Identity recovery](/docs/reference/identity-recovery)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "Durable human account ID.", Required: true},
 			{Name: "identity_id", In: "path", Type: "string", Description: "The binding ID returned by list-human-identities.", Required: true},
 		},
 	},
 	{
+		ID: "update-export-destination", Method: "PUT", Path: "/api/v1/projects/{id}/export-destinations/{destination_id}",
+		Summary:     "Replace and validate a project S3 export destination",
+		Description: "### Purpose\n\nReplace and validate a project S3 export destination.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/export-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"bucket\":\"customer-analytics\",\"region\":\"eu-west-1\",\"access_key_id\":\"NEW_ACCESS_KEY_ID\",\"secret_access_key\":\"NEW_SECRET_ACCESS_KEY\",\"format\":\"parquet\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Full replacement credentials are required; destination validation must succeed.\n\n### Related guides\n\n- [Export API](/docs/reference/export-api)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"access_key_id (string, required)",
+			"bucket (string, required)",
+			"endpoint (string)",
+			"format (string) [parquet jsonl]",
+			"key_prefix (string) S3 key prefix template. Supports {year}, {month}, {day}, {hour}, {minute}, {second}, {export_id}, UTC. Appends the export ID when omitted.",
+			"kms_key_id (string)",
+			"max_file_bytes (integer)",
+			"region (string, required)",
+			"secret_access_key (string, required)",
+			"server_side_encryption (string) [AES256 aws:kms]",
+			"use_path_style (boolean)",
+		},
+	},
+	{
 		ID: "update-human", Method: "PUT", Path: "/api/v1/humans/{id}",
-		Summary: "Replace an invited human’s grants and invalidate affected connections",
+		Summary:     "Replace an invited human’s grants and invalidate affected connections",
+		Description: "### Purpose\n\nReplace an invited human’s grants and invalidate affected connections.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPUT /api/v1/humans/ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"projects\":[\"PROJECT_ID\"],\"permissions\":[\"events:read\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid grants are rejected. Updates invalidate affected connections.\n\n### Related guides\n\n- [Email accounts](/docs/reference/email-accounts)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -903,7 +1183,8 @@ var operations = []operation{
 	},
 	{
 		ID: "update-tenant", Method: "PATCH", Path: "/api/v1/tenants/{tenant_id}",
-		Summary: "Rename this tenant; only instance operators may change ingestion_allowed",
+		Summary:     "Rename this tenant; only instance operators may change ingestion_allowed",
+		Description: "### Purpose\n\nRename this tenant; only instance operators may change ingestion_allowed.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPATCH /api/v1/tenants/TENANT_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Product team EU\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. 403 if a non-operator tries to change ingestion_allowed.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -915,7 +1196,8 @@ var operations = []operation{
 	},
 	{
 		ID: "update-tenant-budgets", Method: "PUT", Path: "/api/v1/tenants/{tenant_id}/budgets",
-		Summary: "Replace monthly ingestion and interactive query budgets without resetting consumption; deployment operator only",
+		Summary:     "Replace monthly ingestion and interactive query budgets without resetting consumption; deployment operator only",
+		Description: "### Purpose\n\nReplace monthly ingestion and interactive query budgets without resetting consumption; deployment operator only.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nPUT /api/v1/tenants/TENANT_ID/budgets\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"ingestion_monthly_events\":100000,\"ingestion_monthly_exceptions\":null,\"hot_query_max_concurrent\":4,\"hot_query_timeout_ms\":30000,\"hot_query_max_rows\":10000,\"hot_query_max_result_bytes\":1048576}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid budget ranges are rejected; this replaces all budget fields.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
 		Params: []parameter{
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -931,7 +1213,8 @@ var operations = []operation{
 	},
 	{
 		ID: "update-tenant-member", Method: "PUT", Path: "/api/v1/tenants/{tenant_id}/members/{human_id}",
-		Summary: "Replace this tenant membership and invalidate affected tool connections; protect the last tenant administrator",
+		Summary:     "Replace this tenant membership and invalidate affected tool connections; protect the last tenant administrator",
+		Description: "### Purpose\n\nReplace this tenant membership and invalidate affected tool connections; protect the last tenant administrator.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPUT /api/v1/tenants/TENANT_ID/members/HUMAN_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"role\":\"admin\"}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. The last tenant administrator is protected; changes invalidate affected connections.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
 		Params: []parameter{
 			{Name: "human_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -947,7 +1230,8 @@ var operations = []operation{
 	},
 	{
 		ID: "update-tenant-service-account", Method: "PUT", Path: "/api/v1/tenants/{tenant_id}/service-accounts/{id}",
-		Summary: "Replace a team machine account's name and permissions; permission changes revoke its existing keys",
+		Summary:     "Replace a team machine account's name and permissions; permission changes revoke its existing keys",
+		Description: "### Purpose\n\nReplace a team machine account's name and permissions; permission changes revoke its existing keys.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nPUT /api/v1/tenants/TENANT_ID/service-accounts/ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Reader\",\"permissions\":[\"events:read\"],\"projects\":[\"PROJECT_ID\"]}\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid grants are rejected. Permission changes revoke existing keys.\n\n### Related guides\n\n- [Service keys](/docs/reference/service-keys)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "tenant_id", In: "path", Type: "string", Description: "", Required: true},
@@ -958,6 +1242,20 @@ var operations = []operation{
 			"permissions (array of string, required) Fixed project permissions; administration scopes are not available to machine accounts.",
 			"projects (array of string, required) The single project belonging to this tenant. Immutable after creation.",
 			"source_id (string) Optional producer source, requiring events:write. Immutable after creation.",
+		},
+	},
+	{
+		ID: "update-webhook-destination", Method: "PUT", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
+		Summary:     "Rename a project webhook destination or replace its connection",
+		Description: "### Purpose\n\nRename a project webhook destination or replace its connection.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer NEW_WEBHOOK_TOKEN\"}}}\n```\n\nOmit `connection` to change only the name. A supplied connection replaces\nthe endpoint and all custom headers. Its revision changes only when the\nendpoint or headers change.\n\n### Errors\n\nA missing destination returns 404. Invalid connection fields return 400 or 422.\nIn external authentication mode, a connection replacement without a native\nmachine key returns 403 with code `execution_credential_required`.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Params: []parameter{
+			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"connection (object) Omit to keep the current connection. If supplied, replaces the endpoint and all custom headers.",
+			"name (string, required) Display name. Use a name without secrets.",
 		},
 	},
 }

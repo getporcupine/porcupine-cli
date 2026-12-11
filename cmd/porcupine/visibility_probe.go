@@ -115,7 +115,7 @@ func runVisibilityProbe(ctx context.Context, c *cli.Command) error {
 	}
 
 	p := visibilityProbe{
-		client:            newProbeHTTPClient(requestTimeout),
+		client:            newNoRedirectClient(requestTimeout),
 		ingestURL:         ingestOrigin + "/ingest/v1/events",
 		queryURL:          queryOrigin + "/api/v1/projects/" + url.PathEscape(project) + "/query",
 		ingestToken:       ingestToken,
@@ -143,13 +143,6 @@ func runVisibilityProbe(ctx context.Context, c *cli.Command) error {
 		return fmt.Errorf("bind probe metrics listener: %w", err)
 	}
 	return p.runPeriodic(ctx, interval, listener, c.Root().ErrWriter)
-}
-
-func newProbeHTTPClient(timeout time.Duration) *http.Client {
-	return &http.Client{
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
 }
 
 func (p visibilityProbe) run(ctx context.Context) probeResult {

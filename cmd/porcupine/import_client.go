@@ -217,6 +217,9 @@ func (i *importClient) wait(ctx context.Context, parameters map[string]string, j
 	for {
 		switch job.State {
 		case "cancelled", "failed", "expired":
+			if job.ErrorMessage != "" {
+				return fmt.Errorf("import %s is %s (%s): %s", job.ID, job.State, job.Error, job.ErrorMessage)
+			}
 			return fmt.Errorf("import %s is %s; accepted=%d; inspect import status", job.ID, job.State, job.Counts.Accepted)
 		}
 		if until == "uploaded" && job.Source.Complete && job.State != "uploading" {
@@ -252,5 +255,8 @@ func (i *importClient) wait(ctx context.Context, parameters map[string]string, j
 	}
 }
 func importWaitError(job *importJob, until string, err error) error {
+	if job.ErrorMessage != "" {
+		return fmt.Errorf("import %s wait for %s stopped (state=%s, wait_reason=%s): %s; the job was not cancelled; use import wait %s --project %s: %w", job.ID, until, job.State, job.WaitReason, job.ErrorMessage, job.ID, job.Project, err)
+	}
 	return fmt.Errorf("import %s wait for %s stopped (state=%s, wait_reason=%s, uploaded=%d bytes, processed=%d rows, accepted=%d); the job was not cancelled; use import wait %s --project %s: %w", job.ID, until, job.State, job.WaitReason, job.Source.UploadedEncodedBytes, job.Processing.Rows, job.Counts.Accepted, job.ID, job.Project, err)
 }

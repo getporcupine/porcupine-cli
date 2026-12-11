@@ -21,6 +21,16 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make check
+      - run: sha256sum --check internal/apischema/SHA256SUMS
+      - name: Verify packaging before tagging
+        if: github.event_name == 'pull_request'
+        run: |
+          make package
+          cd dist
+          sha256sum --check SHA256SUMS
+          tar -xzf porcupine-cli-*-linux-amd64.tar.gz porcupine
+          ./porcupine --version | grep -F "v$(cat ../VERSION)"
+          ./porcupine --url http://127.0.0.1:1 docs read reference/analytics > /dev/null
 
   release:
     if: github.ref_type == 'tag'

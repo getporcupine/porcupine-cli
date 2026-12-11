@@ -66,6 +66,7 @@ type importJob struct {
 	CompletedAt    string                   `json:"completed_at,omitempty"`
 	ExpiresAt      string                   `json:"expires_at"`
 	Error          string                   `json:"error,omitempty"`
+	ErrorMessage   string                   `json:"error_message,omitempty"`
 	WaitReason     string                   `json:"wait_reason,omitempty"`
 	RetryAt        string                   `json:"retry_at,omitempty"`
 	CleanupState   string                   `json:"cleanup_state,omitempty"`

@@ -78,7 +78,7 @@ func generate(api *document) ([]byte, error) {
 }
 
 func writeOperation(out *bytes.Buffer, api *document, op *commandOperation) error {
-	fmt.Fprintf(out, "{\nID: %q, Method: %q, Path: %q,\nSummary: %q,\n", op.OperationID, op.Method, op.Path, op.Summary)
+	fmt.Fprintf(out, "{\nID: %q, Method: %q, Path: %q,\nSummary: %q,\nDescription: %q,\n", op.OperationID, op.Method, op.Path, op.Summary, op.Description)
 	if len(op.Parameters) > 0 {
 		for _, p := range op.Parameters {
 			if p == nil {

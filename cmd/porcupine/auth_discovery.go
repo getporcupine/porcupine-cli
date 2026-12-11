@@ -63,7 +63,7 @@ func oauthMetadata(ctx context.Context, address string, out any) error {
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := newNoRedirectClient(10 * time.Second)
 	response, err := client.Do(request)
 	if err != nil {
 		return errors.New("could not reach OAuth metadata endpoint")

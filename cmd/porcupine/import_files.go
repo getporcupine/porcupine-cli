@@ -57,7 +57,7 @@ func prepareImportFiles(ctx context.Context, input, format, kind string) ([]impo
 	return prepareImportPaths(ctx, []string{input}, format, kind)
 }
 func prepareImportPaths(ctx context.Context, inputs []string, format, kind string) ([]importLocalFile, error) {
-	if runtime.Version() != "go1.26.11" {
+	if runtime.Version() != "go1.26.12" {
 		return nil, fmt.Errorf("this CLI cannot reproduce codec %s (built with %s); use the released CLI", importCodec, runtime.Version())
 	}
 	var files []importLocalFile

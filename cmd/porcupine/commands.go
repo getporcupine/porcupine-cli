@@ -19,6 +19,7 @@ import (
 
 type operation struct {
 	ID, Method, Path, Summary, ContentType string
+	Description                            string
 	Params                                 []parameter
 	BodyRequired                           bool
 	BodyFields                             []string
@@ -35,6 +36,9 @@ func (p parameter) flagName() string {
 
 func apiCommand(op operation) *cli.Command {
 	cmd := &cli.Command{Name: op.ID, Usage: op.Summary, Category: "Management API", Description: op.Method + " " + op.Path}
+	if op.Description != "" {
+		cmd.Description += "\n\n" + op.Description
+	}
 	for _, p := range op.Params {
 		usage := p.Description
 		if usage == "" {
@@ -120,6 +124,13 @@ func buildRequest(ctx context.Context, c *cli.Command, op operation, origin stri
 	return req, nil
 }
 
+func newNoRedirectClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout:       timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
 func runOperation(ctx context.Context, c *cli.Command, op operation, authenticated bool) error {
 	origin, err := instanceOrigin(c)
 	if err != nil {
@@ -145,7 +156,7 @@ func runOperation(ctx context.Context, c *cli.Command, op operation, authenticat
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	client := &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := newNoRedirectClient(2 * time.Minute)
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

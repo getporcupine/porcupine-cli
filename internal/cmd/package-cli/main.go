@@ -15,10 +15,7 @@ import (
 	"strings"
 )
 
-var (
-	releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
-	imageRef       = regexp.MustCompile(`^[a-z0-9][a-z0-9_./:@-]*$`)
-)
+var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 func main() {
 	if len(os.Args) != 2 {
@@ -57,14 +54,6 @@ func run(output string) error {
 	if !releaseVersion.MatchString(version) {
 		return fmt.Errorf("VERSION must contain MAJOR.MINOR.PATCH")
 	}
-	imageFile, err := os.ReadFile("RESTORE_IMAGE")
-	if err != nil {
-		return err
-	}
-	image := strings.TrimSpace(string(imageFile))
-	if !imageRef.MatchString(image) {
-		return fmt.Errorf("RESTORE_IMAGE must contain a Docker image reference")
-	}
 	license, err := os.ReadFile("LICENSE")
 	if err != nil {
 		return err
@@ -80,7 +69,7 @@ func run(output string) error {
 				return err
 			}
 			archive := filepath.Join(output, filename)
-			if err := buildArchive(target, arch, version, image, archive, license); err != nil {
+			if err := buildArchive(target, arch, version, archive, license); err != nil {
 				return err
 			}
 			digest, err := sumArchive(archive)
@@ -107,7 +96,7 @@ func sumArchive(path string) ([]byte, error) {
 	return digest.Sum(nil), nil
 }
 
-func buildArchive(target, arch, version, image, archive string, license []byte) error {
+func buildArchive(target, arch, version, archive string, license []byte) error {
 	dir, err := os.MkdirTemp("", "porcupine-cli-package-")
 	if err != nil {
 		return err
@@ -118,7 +107,7 @@ func buildArchive(target, arch, version, image, archive string, license []byte) 
 		name += ".exe"
 	}
 	binary := filepath.Join(dir, name)
-	ldflags := "-s -w -X main.version=" + version + " -X main.defaultRestoreImage=" + image
+	ldflags := "-s -w -X main.version=" + version
 	cmd := exec.Command("go", "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", binary, "./cmd/porcupine")
 	cmd.Env = append(os.Environ(), "GOOS="+target, "GOARCH="+arch, "CGO_ENABLED=0")
 	cmd.Stdout = os.Stdout

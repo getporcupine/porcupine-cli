@@ -34,6 +34,7 @@ type pathItem struct {
 type operation struct {
 	OperationID string       `json:"operationId"`
 	Summary     string       `json:"summary"`
+	Description string       `json:"description"`
 	Parameters  []*parameter `json:"parameters"`
 	RequestBody *requestBody `json:"requestBody"`
 }

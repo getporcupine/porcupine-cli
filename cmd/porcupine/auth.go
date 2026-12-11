@@ -235,7 +235,7 @@ func exchangeProviderToken(ctx context.Context, origin string, provider oauthPro
 		return oauthSession{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	client := http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := newNoRedirectClient(15 * time.Second)
 	res, err := client.Do(req)
 	if err != nil {
 		return oauthSession{}, errors.New("could not reach the OAuth token endpoint")

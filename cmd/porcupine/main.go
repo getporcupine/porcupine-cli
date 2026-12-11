@@ -30,7 +30,7 @@ func newApp() *cli.Command {
 		Name: "porcupine", Version: version, Usage: "Query and manage a Porcupine instance",
 		Flags: []cli.Flag{&cli.StringFlag{Name: "url", Usage: "Porcupine API origin", Sources: cli.EnvVars("PORCUPINE_URL"), Value: cloudOrigin}},
 		Commands: []*cli.Command{
-			restoreCommand(),
+			docsCommand(),
 			importCommand(),
 			uploadSourceMapsCommand(),
 			visibilityProbeCommand(),
