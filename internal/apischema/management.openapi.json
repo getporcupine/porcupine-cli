@@ -4797,6 +4797,10 @@
             ],
             "type": "string"
           },
+          "summary": {
+            "$ref": "#/components/schemas/PipelineSummary",
+            "description": "Present only when list-pipelines requests include_summary."
+          },
           "webhook": {
             "$ref": "#/components/schemas/WebhookPipelineRule"
           }
@@ -5051,6 +5055,43 @@
         ],
         "type": "object"
       },
+      "PipelineRunSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed_at_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Sanitized machine-readable error code only.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "attempts",
+          "created_at_ms"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "PipelineRuns": {
         "additionalProperties": false,
         "properties": {
@@ -5080,6 +5121,27 @@
           "runs",
           "limit",
           "offset"
+        ],
+        "type": "object"
+      },
+      "PipelineSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "destination_id": {
+            "description": "Current project destination, or null for a pipeline with inline credentials.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_run": {
+            "$ref": "#/components/schemas/PipelineRunSummary",
+            "description": "First retained run in history order, or null when no run is retained."
+          }
+        },
+        "required": [
+          "destination_id",
+          "latest_run"
         ],
         "type": "object"
       },
@@ -55418,6 +55480,16 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Include the current destination ID and latest retained run summary for each pipeline.",
+            "explode": false,
+            "in": "query",
+            "name": "include_summary",
+            "schema": {
+              "description": "Include the current destination ID and latest retained run summary for each pipeline.",
+              "type": "boolean"
             }
           }
         ],

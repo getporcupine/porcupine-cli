@@ -766,6 +766,7 @@ var operations = []operation{
 		Description: "### Purpose\n\nList project pipeline metadata without destination URLs or credentials.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/pipelines?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. No destination credentials or URLs are returned in list items.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "include_summary", In: "query", Type: "boolean", Description: "Include the current destination ID and latest retained run summary for each pipeline.", Required: false},
 			{Name: "limit", In: "query", Type: "integer", Description: "(server default: 20)", Required: false},
 			{Name: "offset", In: "query", Type: "integer", Description: "(server default: 0)", Required: false},
 		},
