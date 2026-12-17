@@ -115,8 +115,8 @@ var operations = []operation{
 	},
 	{
 		ID: "create-pipeline", Method: "POST", Path: "/api/v1/projects/{id}/pipelines",
-		Summary:     "Create a project pipeline. Live webhooks and scheduled exports start paused and reference an existing project destination.",
-		Description: "### Purpose\n\nCreate a project pipeline. Live webhooks and scheduled exports start paused and reference an existing project destination.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Daily checkout report\",\"kind\":\"scheduled_export\",\"scheduled_export\":{\"destination_id\":\"DESTINATION_ID\",\"sql\":\"SELECT event FROM events WHERE event = 'checkout_completed'\",\"schedule\":{\"cadence\":\"daily\",\"local_time\":\"08:00\",\"timezone\":\"Europe/Paris\"},\"receipt_window\":\"previous_calendar_day\"}}\n```\n\nA scheduled export pipeline requires the pipeline encryption key and a project S3 destination, but not a managed download bucket. It starts paused. Resume it to start at the next future trigger.\n\nA live webhook pipeline also starts paused. Use `\"kind\":\"live_webhook\"` and supply `live_webhook.destination_id` and `live_webhook.sql`, with optional named bindings in `live_webhook.parameters`. The `WHERE` clause selects events and the `SELECT` columns define the webhook event object. Resume the pipeline to send eligible captures received from that activation boundary.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid destinations, specs, or capacity limits are rejected. Inspect the list after an uncertain create response before resubmitting.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
+		Summary:     "Create a project pipeline. Live webhooks (HTTPS or Slack) and scheduled exports start paused and reference an existing project destination.",
+		Description: "### Purpose\n\nCreate a project pipeline. Live webhooks (HTTPS or Slack) and scheduled exports start paused and reference an existing project destination.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/pipelines\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Daily checkout report\",\"kind\":\"scheduled_export\",\"scheduled_export\":{\"destination_id\":\"DESTINATION_ID\",\"sql\":\"SELECT event FROM events WHERE event = 'checkout_completed'\",\"schedule\":{\"cadence\":\"daily\",\"local_time\":\"08:00\",\"timezone\":\"Europe/Paris\"},\"receipt_window\":\"previous_calendar_day\"}}\n```\n\nA scheduled export pipeline requires the pipeline encryption key and a project S3 destination, but not a managed download bucket. It starts paused. Resume it to start at the next future trigger.\n\nA live webhook pipeline also starts paused. Use `\"kind\":\"live_webhook\"` and supply `live_webhook.destination_id` and `live_webhook.sql`, with optional named bindings in `live_webhook.parameters`. The `WHERE` clause selects events and the `SELECT` columns define the webhook event object. Resume the pipeline to send eligible captures received from that activation boundary.\n\nFor a Slack destination, include `live_webhook.slack` with a `text` template such as `\"Checkout {amount}\"`. Each placeholder must match a selected column. Each match produces one Slack message. Optional `blocks`, `attachments`, `thread_ts`, `update_ts`, `username` and `icon_emoji` control formatting and delivery. Keep tokens out of the pipeline.\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Invalid destinations, specs, or capacity limits are rejected. Inspect the list after an uncertain create response before resubmitting.\n\n### Related guides\n\n- [Pipeline API](/docs/reference/pipeline-api)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -155,6 +155,18 @@ var operations = []operation{
 			"name (string, required)",
 			"permissions (array of string, required) Subset of the service account's permissions.",
 			"projects (array of string, required) Subset of the service account's projects.",
+		},
+	},
+	{
+		ID: "create-slack-connection", Method: "POST", Path: "/api/v1/projects/{id}/slack-connections",
+		Summary:     "Verify a Slack bot token and connect its workspace to this project",
+		Description: "### Purpose\n\nVerify a Slack bot token and connect its workspace to this project.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/slack-connections\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"bot_token\":\"SLACK_BOT_TOKEN\"}\n```\n\nPorcupine verifies the bot with Slack, encrypts the token and returns the\nconnection ID, project ID, workspace ID and workspace name. Use the connection\nID to list channels and create Slack destinations. To rotate a token, create\nanother connection and update the destinations that use the old one.\n\n### Errors\n\nAn invalid bot token returns 400. A malformed request body returns 422.\nThe project limit of 100 connections returns 409. Unavailable Slack discovery\nor a missing pipeline encryption key returns 503.\n\n### Related guides\n\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+		ContentType: "application/json", BodyRequired: true,
+		BodyFields: []string{
+			"bot_token (string, required) Slack bot token beginning with xoxb-. Stored encrypted and never returned.",
 		},
 	},
 	{
@@ -200,14 +212,15 @@ var operations = []operation{
 	},
 	{
 		ID: "create-webhook-destination", Method: "POST", Path: "/api/v1/projects/{id}/webhook-destinations",
-		Summary:     "Create a project webhook destination with a write-only HTTPS endpoint and optional headers",
-		Description: "### Purpose\n\nCreate a project webhook destination with a write-only HTTPS endpoint and optional headers.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer WEBHOOK_TOKEN\"}}}\n```\n\n### Errors\n\nInvalid endpoint or headers return 400. Invalid body structure returns 422.\nThe project limit of 100 destinations returns 409. A missing pipeline\nencryption key returns 503.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Summary:     "Create a project destination for HTTPS webhooks or Slack messages with write-only connection details",
+		Description: "### Purpose\n\nCreate a project destination for HTTPS webhooks or Slack messages with write-only connection details.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPOST /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer WEBHOOK_TOKEN\"}}}\n```\n\nFor a Slack destination, set `kind` to `slack`. Use the connection ID and a\nchannel ID from `list-slack-channels` in the same project.\n\n```json\n{\"name\":\"Checkout alerts\",\"kind\":\"slack\",\"connection\":{\"slack_connection_id\":\"CONNECTION_ID\",\"channel\":\"C12345678\"}}\n```\n\nFor manual setup, supply `bot_token` in place of `slack_connection_id`. The\nbot needs `chat:write` and access to the channel. The connection is write-only.\nUse the destination ID in a live webhook with a Slack template.\n\n### Errors\n\nInvalid connection fields return 400. Invalid body structure returns 422.\nThe project limit of 100 destinations returns 409. A missing pipeline\nencryption key returns 503. A missing Slack connection in this project\nreturns 404. If Slack discovery is unavailable, selecting a channel through a\nstored connection returns 503.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
 			"connection (object, required)",
+			"kind (string) [webhook slack] Destination kind. Cannot be changed after creation.",
 			"name (string, required) Display name. Use a name without secrets.",
 		},
 	},
@@ -287,6 +300,15 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "delete-slack-connection", Method: "DELETE", Path: "/api/v1/projects/{id}/slack-connections/{connection_id}",
+		Summary:     "Delete an unused Slack workspace connection and its stored bot token",
+		Description: "### Purpose\n\nDelete an unused Slack workspace connection and its stored bot token.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/slack-connections/CONNECTION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\nDeletion removes the stored token from this project. It does not revoke the\ntoken in Slack.\n\n### Errors\n\nA missing connection or one belonging to a different project returns 404.\nA connection still used by a destination returns 409. Update or delete the\ndependent destinations first.\n\n### Related guides\n\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
+		Params: []parameter{
+			{Name: "connection_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "delete-tenant", Method: "DELETE", Path: "/api/v1/tenants/{tenant_id}",
 		Summary:     "Fence this tenant and start resumable deletion. Requires deployment operator access.",
 		Description: "### Purpose\n\nFence this tenant and start resumable deletion. Requires deployment operator access.\n\nThe durable fence blocks resource access and new hosted live flush authorization before cleanup. Other hosted workers update capture authority on notification, with a fallback version check within 33 seconds. Retry the same tenant ID. Customer-owned published pipeline outputs are excluded. logically_deleted never claims that S3 object versions or backups have been purged.\n\n### Permissions\n\n`instance:admin`.\n\n### Example request\n\n```http\nDELETE /api/v1/tenants/TENANT_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Retry interrupted cleanup with the same tenant ID. Published customer outputs are excluded.\n\n### Related guides\n\n- [Tenants](/docs/reference/tenants)",
@@ -296,8 +318,8 @@ var operations = []operation{
 	},
 	{
 		ID: "delete-webhook-destination", Method: "DELETE", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
-		Summary:     "Delete a project webhook destination and its stored connection",
-		Description: "### Purpose\n\nDelete a project webhook destination and its stored connection.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Summary:     "Delete a project webhook or Slack destination",
+		Description: "### Purpose\n\nDelete a project webhook or Slack destination.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nDELETE /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\nDeleting a destination removes its private settings. A reusable Slack\nconnection remains available to other destinations. Use `delete-slack-connection`\nto remove it once no destination uses it.\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
 		Params: []parameter{
 			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -565,8 +587,8 @@ var operations = []operation{
 	},
 	{
 		ID: "get-webhook-destination", Method: "GET", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
-		Summary:     "Read a project webhook destination's name and revision",
-		Description: "### Purpose\n\nRead a project webhook destination's name and revision.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Summary:     "Read a project webhook or Slack destination's kind, name and revision",
+		Description: "### Purpose\n\nRead a project webhook or Slack destination's kind, name and revision.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nA missing destination or a destination in another project returns 404 when\nthe caller has access to the project in the request path.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
 		Params: []parameter{
 			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
@@ -789,6 +811,24 @@ var operations = []operation{
 		},
 	},
 	{
+		ID: "list-slack-channels", Method: "GET", Path: "/api/v1/projects/{id}/slack-connections/{connection_id}/channels",
+		Summary:     "List active public and private Slack channels the connected bot has joined",
+		Description: "### Purpose\n\nList active public and private Slack channels the connected bot has joined.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/slack-connections/CONNECTION_ID/channels\nAuthorization: Bearer API_CREDENTIAL\n```\n\nThe `channels` array lists active public and private channels the bot has\njoined. Use the channel `id` in the destination's `connection.channel`. If\n`next_cursor` is nonempty, pass it as the URL-encoded `cursor` query parameter\nto read the next page, even if the current page is empty.\n\n### Errors\n\nAn invalid token, missing Slack permissions or an invalid cursor returns 400.\nA missing connection in this project returns 404. Unavailable Slack discovery\nreturns 503.\n\n### Related guides\n\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
+		Params: []parameter{
+			{Name: "connection_id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+			{Name: "cursor", In: "query", Type: "string", Description: "Opaque next_cursor from a previous page. Omit for the first page.", Required: false},
+		},
+	},
+	{
+		ID: "list-slack-connections", Method: "GET", Path: "/api/v1/projects/{id}/slack-connections",
+		Summary:     "List Slack workspace connections for this project without bot tokens",
+		Description: "### Purpose\n\nList Slack workspace connections for this project without bot tokens.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/slack-connections\nAuthorization: Bearer API_CREDENTIAL\n```\n\nEach entry in `connections` identifies a stored connection by `id`, `project_id`,\n`team_id` and `team_name`. Listing stored connections does not contact Slack.\n\n### Errors\n\nMissing or invalid credentials return 401. Insufficient project permissions\nreturn 403. An unavailable project returns 404.\n\n### Related guides\n\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
+		Params: []parameter{
+			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
+		},
+	},
+	{
 		ID: "list-tenant-members", Method: "GET", Path: "/api/v1/tenants/{tenant_id}/members",
 		Summary:     "List this tenant's memberships without exposing other teams or global human grants",
 		Description: "### Purpose\n\nList this tenant's memberships without exposing other teams or global human grants.\n\n### Permissions\n\n`tenant:admin`. Requires administration of the relevant tenant, or instance administrator authority. The tenant is selected by the authorized path parameter `tenant_id`.\n\n### Example request\n\n```http\nGET /api/v1/tenants/TENANT_ID/members?limit=20\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\n401 for absent or invalid credentials; 403 for insufficient authority. Invalid request input can return 400 or 422. Continue with next_cursor to page through the tenant's memberships.\n\n### Related guides\n\n- [Tenant access](/docs/reference/tenant-access)",
@@ -844,8 +884,8 @@ var operations = []operation{
 	},
 	{
 		ID: "list-webhook-destinations", Method: "GET", Path: "/api/v1/projects/{id}/webhook-destinations",
-		Summary:     "List project webhook destination names and revisions",
-		Description: "### Purpose\n\nList project webhook destination names and revisions.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nMissing or invalid credentials return 401. Insufficient project permissions\nreturn 403. An unavailable project returns 404.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Summary:     "List project webhook and Slack destination kinds, names and revisions",
+		Description: "### Purpose\n\nList project webhook and Slack destination kinds, names and revisions.\n\n### Permissions\n\n`pipelines:read` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nGET /api/v1/projects/PROJECT_ID/webhook-destinations\nAuthorization: Bearer API_CREDENTIAL\n```\n\n### Errors\n\nMissing or invalid credentials return 401. Insufficient project permissions\nreturn 403. An unavailable project returns 404.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
 		Params: []parameter{
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
@@ -1247,15 +1287,15 @@ var operations = []operation{
 	},
 	{
 		ID: "update-webhook-destination", Method: "PUT", Path: "/api/v1/projects/{id}/webhook-destinations/{destination_id}",
-		Summary:     "Rename a project webhook destination or replace its connection",
-		Description: "### Purpose\n\nRename a project webhook destination or replace its connection.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer NEW_WEBHOOK_TOKEN\"}}}\n```\n\nOmit `connection` to change only the name. A supplied connection replaces\nthe endpoint and all custom headers. Its revision changes only when the\nendpoint or headers change.\n\n### Errors\n\nA missing destination returns 404. Invalid connection fields return 400 or 422.\nIn external authentication mode, a connection replacement without a native\nmachine key returns 403 with code `execution_credential_required`.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)",
+		Summary:     "Rename a project webhook or Slack destination or replace its connection",
+		Description: "### Purpose\n\nRename a project webhook or Slack destination or replace its connection.\n\n### Permissions\n\n`pipelines:write` and `events:read`. The project is selected by the authorized path parameter `id`.\n\n### Example request\n\n```http\nPUT /api/v1/projects/PROJECT_ID/webhook-destinations/DESTINATION_ID\nAuthorization: Bearer API_CREDENTIAL\nContent-Type: application/json\n\n{\"name\":\"Checkout hook\",\"connection\":{\"endpoint\":\"https://hooks.example.com/checkout\",\"headers\":{\"Authorization\":\"Bearer NEW_WEBHOOK_TOKEN\"}}}\n```\n\nOmit `connection` to change only the name. A supplied connection replaces\nthe endpoint and all custom headers for a webhook. For Slack, supply `channel`\nand exactly one of `slack_connection_id` or `bot_token`. The destination kind\nis immutable. A connection change creates a new revision. Resume the affected\npipelines to use it.\n\n### Errors\n\nA missing destination returns 404. Invalid connection fields return 400 or 422.\nIn external authentication mode, a connection replacement without a native\nmachine key returns 403 with code `execution_credential_required`.\n\n### Related guides\n\n- [Webhook destinations](/docs/reference/pipeline-api#webhook-destinations)\n- [Slack destinations](/docs/reference/pipeline-api#slack-destinations)",
 		Params: []parameter{
 			{Name: "destination_id", In: "path", Type: "string", Description: "", Required: true},
 			{Name: "id", In: "path", Type: "string", Description: "", Required: true},
 		},
 		ContentType: "application/json", BodyRequired: true,
 		BodyFields: []string{
-			"connection (object) Omit to keep the current connection. If supplied, replaces the endpoint and all custom headers.",
+			"connection (object) Omit to keep the current connection. If supplied, replaces the entire connection for the existing kind.",
 			"name (string, required) Display name. Use a name without secrets.",
 		},
 	},
