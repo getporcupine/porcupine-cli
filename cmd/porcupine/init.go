@@ -21,7 +21,7 @@ import (
 func initCommand() *cli.Command {
 	return &cli.Command{
 		Name: "init", Usage: "Connect this directory to a project and install Codex and Claude skills",
-		Description: "Run at the project root after approval. Without flags, resume this directory's setup or list accessible projects. The skills under .agents and .claude contain the API origin and project ID only.",
+		Description: "Run at the project root. With an account, use porcupine login, then porcupine init to resume or list projects. Select one with porcupine init --project ID. Without an account, an approved synthetic Cloud experiment can use porcupine init --trial. Both paths install project skills under .agents and .claude.",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "project", Usage: "Use this authorized project ID"},
 			&cli.BoolFlag{Name: "trial", Usage: "Request a temporary Cloud project for synthetic local events only"},
@@ -84,12 +84,12 @@ func runInit(ctx context.Context, c *cli.Command) error {
 	if state.Origin != "" && state.Origin != origin {
 		return errors.New("this directory is already associated with another instance")
 	}
-	var expiredSkill []byte
+	var expiredSkills [][]byte
 	if project != "" && state.Project != "" && state.Project != project {
 		if state.Session == "" || time.Now().Before(state.Expires) {
 			return errors.New("this directory is already associated with another project")
 		}
-		expiredSkill = state.skill()
+		expiredSkills = [][]byte{state.skill(), state.legacySkill()}
 	}
 	out := json.NewEncoder(c.Root().Writer)
 	client := newNoRedirectClient(15 * time.Second)
@@ -120,6 +120,11 @@ func runInit(ctx context.Context, c *cli.Command) error {
 			return err
 		}
 	}
+	if origin == cloudOrigin && state.Project == "" && state.Session == "" && key == "" && !trial && project == "" {
+		if _, err := os.Lstat(oauth); errors.Is(err, os.ErrNotExist) {
+			return errors.New("signed out of Porcupine Cloud. With an account, run porcupine login then porcupine init. For an approved synthetic local experiment without an account, run porcupine init --trial if enabled")
+		}
+	}
 	state.Origin = origin
 	if project != "" {
 		state.Project = project
@@ -138,10 +143,10 @@ func runInit(ctx context.Context, c *cli.Command) error {
 		return state.finish(out, root, path, info.API, info.Key, nil)
 	}
 
-	return api.connect(ctx, out, root, path, state.Project, expiredSkill)
+	return api.connect(ctx, out, root, path, state.Project, expiredSkills)
 }
 
-func (api *setupAPI) connect(ctx context.Context, out *json.Encoder, root, path, project string, expiredSkill []byte) error {
+func (api *setupAPI) connect(ctx context.Context, out *json.Encoder, root, path, project string, expiredSkills [][]byte) error {
 	var available struct {
 		Projects []struct {
 			ID     string `json:"id"`
@@ -176,7 +181,7 @@ func (api *setupAPI) connect(ctx context.Context, out *json.Encoder, root, path,
 		// A successful authorized lookup of the same project supersedes
 		// the local trial secrets without changing the project's skill.
 		owned := projectSetup{Origin: api.base, Project: p.ID}
-		return owned.finish(out, root, path, api.base, browser.Key, expiredSkill)
+		return owned.finish(out, root, path, api.base, browser.Key, expiredSkills)
 	}
 	return errors.New("project unavailable to this account; check the project ID and authorize it with porcupine login")
 }
@@ -186,7 +191,7 @@ var (
 	setupMarker = regexp.MustCompile(`(?i)^([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 )
 
-func (s projectSetup) finish(out *json.Encoder, root, path, api, key string, expired []byte) error {
+func (s projectSetup) finish(out *json.Encoder, root, path, api, key string, expired [][]byte) error {
 	if err := s.skills(root, false, expired); err != nil {
 		return err
 	}

@@ -117,8 +117,8 @@ func TestProjectInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := invoke(t, server.URL, "init")
-	if err == nil || out != "" || starts.Load() != 0 {
-		t.Fatal("started a trial implicitly")
+	if err == nil || !strings.Contains(err.Error(), "porcupine login") || !strings.Contains(err.Error(), "porcupine init --trial") || out != "" || starts.Load() != 0 {
+		t.Fatal("signed-out setup must explain both paths without starting a trial")
 	}
 	out, err = invoke(t, server.URL, "init", "--trial")
 	state, e := loadSetup(path)
@@ -200,6 +200,10 @@ func TestProjectInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	fail("init", "--trial")
+	// An upgrade may leave one install on the previous template.
+	if err := os.WriteFile(filepath.Join(".agents", "skills", "porcupine", "SKILL.md"), after.legacySkill(), 0644); err != nil {
+		t.Fatal(err)
+	}
 	other := run("init", "--project", "other")
 	if strings.Contains(other, "browser_key") || !strings.Contains(other, `"project_id":"other"`) {
 		t.Fatal("expected expired trial replacement with the authorized server-only project")
@@ -271,5 +275,63 @@ func TestInitPreservesLocalFiles(t *testing.T) {
 	state.Expires = time.Now().Add(-time.Minute)
 	if !errors.Is(state.checkTrial(), errTrialEnded) {
 		t.Fatal("accepted expired trial")
+	}
+}
+
+func TestBundledSkillSetup(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"porcupine login", "porcupine init --project PROJECT_ID", "porcupine init --trial", "explicitly approved", "synthetic events", "same session"} {
+		if !bytes.Contains(bundledSkill(), []byte(want)) {
+			t.Errorf("missing setup guidance %q", want)
+		}
+	}
+}
+
+func TestScopedSkillUpgrade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	state := projectSetup{Origin: "https://analytics.example", Project: "example"}
+	if err := state.skills(dir, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, skill := range [][]byte{bundledSkill(), state.skill()} {
+		for _, want := range []string{"HTTP API", "CLI + skill", "MCP", "ask before switching", "reuse a working connection", "terminal or coding chat", "even for analytics", "chat without a shell", "at runtime"} {
+			if !bytes.Contains(skill, []byte(want)) {
+				t.Errorf("missing %q in %s", want, skill)
+			}
+		}
+	}
+	for _, want := range []string{"--url " + state.Origin, "project_id \"example\"", "synthetic local tests", "/api/v1", "/mcp"} {
+		if !bytes.Contains(state.skill(), []byte(want)) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	path := filepath.Join(dir, ".agents", "skills", "porcupine", "SKILL.md")
+	legacy := state.legacySkill()
+	for _, protected := range [][]byte{
+		append(bytes.Clone(legacy), ' '),
+		(projectSetup{Origin: cloudOrigin, Project: state.Project}).legacySkill(),
+		(projectSetup{Origin: state.Origin, Project: "different"}).legacySkill(),
+	} {
+		if err := os.WriteFile(path, protected, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.skills(dir, true, nil); err == nil {
+			t.Fatal("accepted edited or unrelated skill")
+		}
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, protected) {
+			t.Fatal("changed protected skill")
+		}
+	}
+	if err := os.WriteFile(path, legacy, 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, install := range []bool{false, true} {
+		if err := state.skills(dir, install, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, state.skill()) {
+		t.Fatal("failed to upgrade scoped skill")
 	}
 }
