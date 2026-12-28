@@ -86,9 +86,42 @@ func TestExternalOAuthDiscoveryAndAccessOnlyLogin(t *testing.T) {
 	}
 }
 
+func TestOAuthProviderEndpoints(t *testing.T) {
+	t.Parallel()
+	for _, issuer := range []string{"https://issuer.example/realm", "http://localhost:9000", "http://[::1]:8000"} {
+		if err := builtinProvider(issuer).validate(); err != nil {
+			t.Errorf("rejected issuer %q: %v", issuer, err)
+		}
+	}
+	for _, endpoint := range []string{"/token", "https://user@issuer.example.com/token", "https://issuer.example/token?x", "https://issuer.example/token#fragment", "http://192.0.2.1/token", "ftp://localhost/token"} {
+		if _, err := secureOAuthURL(endpoint); err == nil {
+			t.Errorf("accepted unsafe OAuth URL %q", endpoint)
+		}
+	}
+}
+
+func TestOAuthMetadataSizeLimit(t *testing.T) {
+	t.Parallel()
+	const limit = 64 << 10
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := "{}" + strings.Repeat(" ", limit-2)
+		if r.URL.Path == "/oversized" {
+			body += " "
+		}
+		w.Write([]byte(body))
+	}))
+	defer server.Close()
+	if err := oauthMetadata(t.Context(), server.URL, &struct{}{}); err != nil {
+		t.Fatalf("rejected metadata at the byte limit: %v", err)
+	}
+	if err := oauthMetadata(t.Context(), server.URL+"/oversized", &struct{}{}); err == nil {
+		t.Fatal("accepted oversized metadata")
+	}
+}
+
 func TestExternalOAuthMetadataRejectsConfusion(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"mcp-resource", "multiple-issuers", "wrong-issuer", "foreign-token-endpoint", "no-pkce", "no-callback-issuer", "redirect"} {
+	for _, kind := range []string{"mcp-resource", "multiple-issuers", "wrong-issuer", "foreign-token-endpoint", "wrong-scheme", "no-code", "no-pkce", "no-callback-issuer", "redirect"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			var origin string
@@ -111,6 +144,10 @@ func TestExternalOAuthMetadataRejectsConfusion(t *testing.T) {
 					metadata["issuer"] = "https://other.example"
 				case "foreign-token-endpoint":
 					metadata["token_endpoint"] = "https://other.example/token"
+				case "wrong-scheme":
+					metadata["token_endpoint"] = strings.Replace(origin, "http:", "https:", 1) + "/token"
+				case "no-code":
+					metadata["response_types_supported"] = []string{"token"}
 				case "no-pkce":
 					metadata["code_challenge_methods_supported"] = []string{"plain"}
 				case "no-callback-issuer":
@@ -204,7 +241,12 @@ func TestOAuthDiscoveryBuiltinAndOIDCFallback(t *testing.T) {
 func TestExternalOAuthClientNamesDoNotSelectPermissions(t *testing.T) {
 	t.Parallel()
 	provider := oauthProvider{External: true}
-	for _, client := range []string{analyticsClient, adminClient, tenantAdminClient, "registered-cli"} {
+	for _, client := range []string{"", strings.Repeat("x", 257)} {
+		if validProviderScopes(provider, client, []string{"events:read"}) {
+			t.Fatalf("accepted client ID of length %d", len(client))
+		}
+	}
+	for _, client := range []string{analyticsClient, adminClient, tenantAdminClient, strings.Repeat("x", 256)} {
 		for _, scopes := range [][]string{{"events:read"}, {"instance:admin"}, {"tenant:admin"}} {
 			if !validProviderScopes(provider, client, scopes) {
 				t.Fatalf("client name changed external scope selection: %s %v", client, scopes)

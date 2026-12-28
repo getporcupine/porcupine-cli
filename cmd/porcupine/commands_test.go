@@ -43,14 +43,44 @@ func TestCommandOriginsAndPaths(t *testing.T) {
 			t.Fatalf("%s did not require an explicit origin for the service key: %v", args[0], err)
 		}
 	}
-	for _, origin := range []string{"", "http://external.example", "https://key@example.org", "https://example.org/path", "https://example.org?test", "https://example.org#fragment"} {
-		if _, err := invoke(t, origin, "status"); err == nil || !strings.Contains(err.Error(), "--url") {
-			t.Fatalf("accepted invalid origin: %v", err)
+	for _, origin := range []string{"", "http://external.example", "https://key@example.org", "https://example.org/path", "https://example.org?test", "https://example.org#fragment", "http://192.0.2.1", "ftp://localhost"} {
+		if _, err := parseInstanceOrigin(origin); err == nil || !strings.Contains(err.Error(), "--url") {
+			t.Fatalf("expected --url error for %q, got %v", origin, err)
 		}
 	}
-	for _, value := range []string{".", "..", "a/b", "a\\b"} {
+	for _, value := range []string{"", ".", "..", "a/b", "a\\b"} {
 		if _, err := invoke(t, "https://example.org", "get-event-schema", "--id", value); err == nil || !strings.Contains(err.Error(), "path segment") {
 			t.Fatalf("accepted invalid path segment: %v", err)
+		}
+	}
+	t.Run("management requests", checkManagementRequests)
+}
+
+func checkManagementRequests(t *testing.T) {
+	t.Parallel()
+	const body = `{"name":"test"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.RequestURI {
+		case "GET /api/v1/projects/p%3F1/error-groups/abc?limit=5":
+			w.WriteHeader(http.StatusMultipleChoices)
+		case "POST /api/v1/projects":
+			raw, err := io.ReadAll(r.Body)
+			if err != nil || string(raw) != body || r.Header.Get("Content-Type") != "application/json" {
+				t.Errorf("unexpected project payload: %q, %v", raw, err)
+			}
+			io.WriteString(w, "created")
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.RequestURI)
+		}
+	}))
+	defer server.Close()
+	if output, err := invoke(t, server.URL, "create-project", "--body", body); err != nil || output != "created" {
+		t.Fatalf("create-project returned %q, %v", output, err)
+	}
+	for value, want := range map[string]string{"5": "HTTP 300", "1.5": "--limit requires an integer"} {
+		_, err := invoke(t, server.URL, "get-error-group", "--id", "p?1", "--fingerprint", "abc", "--limit", value)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("limit %q: expected %q, got %v", value, want, err)
 		}
 	}
 }
@@ -97,6 +127,8 @@ func TestStatusIsPublic(t *testing.T) {
 
 func TestCommandAPIErrorMessages(t *testing.T) {
 	t.Setenv("PORCUPINE_API_KEY", "private-test-credential")
+	atLimit := `{"error":"rejected"}`
+	atLimit += strings.Repeat(" ", (64<<10)-len(atLimit))
 	for _, tc := range []struct {
 		name, contentType, body, message string
 	}{
@@ -115,7 +147,9 @@ func TestCommandAPIErrorMessages(t *testing.T) {
 		{"trailing data", "application/json", `{"error":"private-test-credential"} other`, ""},
 		{"empty", "application/json", "", ""},
 		{"whitespace", "application/json", `{"error":"\n\t"}`, ""},
-		{"oversized", "application/json", `{"error":"` + strings.Repeat("x", 64<<10) + `"}`, ""},
+		{"byte limit", "application/json", atLimit, "rejected"},
+		{"oversized", "application/json", atLimit + " ", ""},
+		{"rune limit", "application/json", `{"error":"` + strings.Repeat("é", 1024) + `"}`, strings.Repeat("é", 1024)},
 		{"bounded message", "application/json", `{"error":"` + strings.Repeat("é", 1025) + `"}`, strings.Repeat("é", 1024) + "…"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,7 +179,7 @@ func TestErrorBodyReadFailureKeepsHTTPStatus(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Length", "100")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		io.WriteString(w, `{"error":"partial`)
+		io.WriteString(w, `{"error":"partial"}`)
 	}))
 	defer server.Close()
 	_, err := invoke(t, server.URL, "status")

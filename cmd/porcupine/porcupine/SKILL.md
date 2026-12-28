@@ -20,7 +20,7 @@ If nothing is connected, guide the user through the selected setup below. Stay o
 
 Confirm the intended instance and project. Ask if the choice is ambiguous. Keep credentials and claim links out of prompts, logs and project files.
 
-**CLI + skill.** For self-hosting, pass `--url ORIGIN` before the command. If setup is needed, work from the project root.
+**CLI + skill.** To override the default API origin, pass `--url ORIGIN` before the command. If setup is needed, work from the project root.
 
 - With an account, have the person complete `porcupine login` privately if signed out. Run `porcupine init` to resume or list projects, then `porcupine init --project PROJECT_ID` to connect the selected project.
 - Without an account, use `porcupine init --trial` only for an explicitly approved local experiment with synthetic events when Cloud trials are enabled. Retry in the same directory. For real data, request an account or invitation. Never start a trial to bypass an access error.

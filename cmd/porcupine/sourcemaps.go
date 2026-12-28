@@ -72,7 +72,7 @@ func uploadSourceMaps(ctx context.Context, c *cli.Command) error {
 	}
 	root, err := os.OpenRoot(c.String("dir"))
 	if err != nil {
-		return fmt.Errorf("open source map directory: %w", err)
+		return fmt.Errorf("failed to open the source map directory: %w", err)
 	}
 	defer root.Close()
 

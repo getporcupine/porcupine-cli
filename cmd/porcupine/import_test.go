@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -147,7 +148,7 @@ func TestImportSharedProtocolVectors(t *testing.T) {
 func TestImportPreflightPreservesBytesAndSortsPersons(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	person := "{\"person_id\":\"p\",\"distinct_id\":\"é東京\"}\r\n"
+	person := strings.Repeat("{\"person_id\":\"p\",\"distinct_id\":\"é東京\"}\r\n", 2)
 	event := nativeImportLine("one") + "{malformed row without newline"
 	writeImportTestFile(t, filepath.Join(root, "persons", "p.jsonl"), person)
 	writeImportTestFile(t, filepath.Join(root, "events", "é.jsonl"), event)
@@ -452,6 +453,24 @@ func TestImportManifestResumeChecksCodecAndContents(t *testing.T) {
 	if err = validateImportJob(job, "p", manifest); err != nil {
 		t.Fatal(err)
 	}
+	if err := validateImportJob(job, "other", manifest); err == nil {
+		t.Fatal("resume accepted a different project")
+	}
+	changed := manifest
+	changed.Format = "segment"
+	if err := validateImportJob(job, "p", changed); err == nil {
+		t.Fatal("resume accepted a different format")
+	}
+	missing := job
+	missing.Files = nil
+	if err := validateImportJob(missing, "p", manifest); err == nil {
+		t.Fatal("resume accepted missing files")
+	}
+	job.Files[0].Path = "changed.jsonl"
+	if err := validateImportJob(job, "p", manifest); err == nil {
+		t.Fatal("resume accepted a different file")
+	}
+	job.Files[0].importFileSpec = manifest.Files[0]
 	job.Manifest.Codec = "future-codec"
 	if err = validateImportJob(job, "p", manifest); err == nil || !strings.Contains(err.Error(), "matching CLI") {
 		t.Fatal("unsupported resume codec", err)
@@ -587,6 +606,15 @@ func TestImportCommandUploadSubmitResumeAndControls(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		base := "/api/v1/projects/p/imports"
+		wantType := ""
+		if r.Method == "PUT" {
+			wantType = "application/octet-stream"
+		} else if r.URL.Path == base || r.URL.Path == base+"/j/authorize" {
+			wantType = "application/json"
+		}
+		if got := r.Header.Get("Content-Type"); got != wantType {
+			t.Errorf("%s content type = %q, want %q", r.URL.Path, got, wantType)
+		}
 		switch {
 		case r.Method == "POST" && r.URL.Path == base:
 			createCount++
@@ -708,6 +736,72 @@ func TestImportCommandUploadSubmitResumeAndControls(t *testing.T) {
 		t.Fatal("repeated mutation or resume upload", putCount, createCount, authorizeCount, deleteCount)
 	}
 }
+
+func TestImportCommandRefusesRedirects(t *testing.T) {
+	t.Parallel()
+	source := filepath.Join(t.TempDir(), "events.jsonl")
+	writeImportTestFile(t, source, nativeImportLine("one"))
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("import followed a redirect") }))
+	defer other.Close()
+	var requests atomic.Int32
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) > 1 {
+			t.Error("retried a redirect")
+			return
+		}
+		http.Redirect(w, r, other.URL, 307)
+	}))
+	defer host.Close()
+	if _, diagnostics, err := invokeImportProcess(t, host.URL, "import", "--project", "p", "--format", "native", "--wait", "uploaded", source); err == nil || !strings.Contains(diagnostics, "307") {
+		t.Fatal("expected HTTP 307 rejection", err, diagnostics)
+	}
+}
+
+func TestImportRetriesTransientHTTPFailures(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{408, 429, 500, 502, 503, 504} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			var attempts atomic.Int32
+			host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(status)
+					return
+				}
+				io.WriteString(w, `{"id":"job"}`)
+			}))
+			defer host.Close()
+			client := importClient{origin: host.URL, apiKey: "test-key", client: host.Client()}
+			var job importJob
+			err := client.call(t.Context(), "get-import", map[string]string{"id": "p", "import_id": "job"}, nil, nil, &job)
+			if err != nil || job.ID != "job" || attempts.Load() != 2 {
+				t.Fatalf("got job %q after %d attempts: %v", job.ID, attempts.Load(), err)
+			}
+		})
+	}
+}
+
+func TestImportRejectsInvalidOptionsBeforeReadingFiles(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ project, format, kind, timeout, want string }{
+		{"", "native", "auto", "1m", "--project"},
+		{".", "native", "auto", "1m", "--project"},
+		{"..", "native", "auto", "1m", "--project"},
+		{"a/b", "native", "auto", "1m", "--project"},
+		{"a\\b", "native", "auto", "1m", "--project"},
+		{"a\nb", "native", "auto", "1m", "--project"},
+		{"p", "csv", "auto", "1m", "--format"},
+		{"p", "segment", "unknown", "1m", "--kind"},
+		{"p", "native", "persons", "1m", "persons files require"},
+		{"p", "posthog", "persons", "0s", "wait timeout must be positive"},
+	} {
+		_, err := invoke(t, "http://localhost", "import", "--project", tc.project, "--format", tc.format, "--kind", tc.kind, "--wait-timeout", tc.timeout, "missing.jsonl")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%+v: got %v", tc, err)
+		}
+	}
+}
+
 func TestImportCommandRequiresExplicitURLForAPIKey(t *testing.T) {
 	t.Parallel()
 	_, diagnostics, err := invokeImportProcess(t, "", "import", "status", "j", "--project", "p")

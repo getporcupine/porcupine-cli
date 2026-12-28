@@ -297,7 +297,7 @@ func loginClientID(origin string, provider oauthProvider, builtinClient, configu
 	}
 	if origin == cloudOrigin {
 		if builtinClient == adminClient {
-			return "", errors.New("the Porcupine Cloud public CLI client supports tenant administration with --tenant-admin. Select your own instance with --url for self-hosted administration")
+			return "", errors.New("the Porcupine Cloud public CLI client does not support --admin. Use --tenant-admin for tenant administration")
 		}
 		return cloudOAuthClient, nil
 	}

@@ -177,3 +177,27 @@ func TestSourceMapUploadStripsEmbeddedSourcesBeforeApplyingWireLimit(t *testing.
 		t.Fatal(err)
 	}
 }
+
+func TestSourceMapSelectorCharacters(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"AZaz09._-", strings.Repeat("x", 128)} {
+		if !validSourceMapHeader(value) {
+			t.Errorf("rejected selector %q", value)
+		}
+	}
+	for _, value := range []string{"a/b", "a:b", "a b", "a\nb", "é", strings.Repeat("x", 129)} {
+		if validSourceMapHeader(value) {
+			t.Errorf("accepted selector %q", value)
+		}
+	}
+}
+
+func TestPostHogSourcePairRequiresRelativeMapPath(t *testing.T) {
+	t.Parallel()
+	for _, ref := range []string{"", "#only", "https://cdn.example/a.map", "//cdn.example/a.map", "file:a.map", "/a.map", "a\\b.map", "%zz"} {
+		raw := []byte("//# chunkId=build\n//# sourceMappingURL=" + ref)
+		if name, chunk := postHogSourcePair("js/app.js", raw); name != "" || chunk != "build" {
+			t.Errorf("reference %q produced map %q, chunk %q", ref, name, chunk)
+		}
+	}
+}

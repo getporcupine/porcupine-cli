@@ -28,7 +28,7 @@ func TestVisibilityProbeCommandRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--ingest-url", "--query-url", "--project", "--metrics-listen", "127.0.0.1:9465"} {
+	for _, want := range []string{"--ingest-url", "--query-url", "--project", "--metrics-listen", "127.0.0.1:9465", "250ms", "30s", "5s"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("help missing %q", want)
 		}
@@ -115,7 +115,11 @@ func TestVisibilityProbeOutcomes(t *testing.T) {
 			if result.outcome != tc.want || result.err == nil || result.elapsed != 0 {
 				t.Fatalf("probe result %+v, want %s", result, probeOutcomes[tc.want])
 			}
-			if report := result.report(); strings.Contains(report, probeTestIngestToken) || strings.Contains(report, probeTestQueryToken) {
+			report := result.report()
+			if !strings.Contains(report, probeOutcomes[tc.want]) {
+				t.Errorf("probe report omitted the %s outcome", probeOutcomes[tc.want])
+			}
+			if strings.Contains(report, probeTestIngestToken) || strings.Contains(report, probeTestQueryToken) {
 				t.Error("probe report contained a bearer token")
 			}
 		})

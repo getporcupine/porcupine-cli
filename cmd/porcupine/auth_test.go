@@ -33,6 +33,7 @@ func readTestOAuthSession(t *testing.T, path string) oauthSession {
 }
 
 func TestLocalLoginAndRotatingRefresh(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, client, scope string }{
 		{"reader", analyticsClient, oauthScope(analyticsClient)},
 		{"contributor", analyticsClient, "events:read events:write imports:write"},
@@ -40,6 +41,7 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 		{"tenant-admin", tenantAdminClient, oauthScope(tenantAdminClient)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			clientID := tc.client
 			scopes := strings.Fields(tc.scope)
 			var challenge atomic.Value
@@ -54,19 +56,8 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 					}
 					challenge.Store(q.Get("code_challenge"))
 					v := url.Values{"state": {q.Get("state")}, "iss": {origin}, "code": {"test-code"}}
-					for _, key := range []string{"state", "iss"} {
-						original := v.Get(key)
-						v.Set(key, "wrong")
-						res, err := http.Get(q.Get("redirect_uri") + "?" + v.Encode())
-						if err != nil {
-							t.Error(err)
-							return
-						}
-						res.Body.Close()
-						if res.StatusCode != 400 {
-							t.Error("accepted callback with invalid " + key)
-						}
-						v.Set(key, original)
+					if tc.name == "reader" {
+						checkInvalidCallbacks(t, q.Get("redirect_uri"), v)
 					}
 					http.Redirect(w, r, q.Get("redirect_uri")+"?"+v.Encode(), http.StatusFound)
 				case "/oauth/token":
@@ -157,8 +148,42 @@ func TestLocalLoginAndRotatingRefresh(t *testing.T) {
 	}
 }
 
+func checkInvalidCallbacks(t *testing.T, redirect string, values url.Values) {
+	t.Helper()
+	callback := redirect + "?" + values.Encode()
+	for i, tc := range []struct{ method, address, host string }{
+		{"POST", callback, ""},
+		{"GET", callback, "other.example"},
+		{"GET", strings.Replace(callback, "/callback?", "/wrong?", 1), ""},
+		{"GET", callback + "&extra=%zz", ""},
+		{"GET", callback + "&iss=second", ""},
+		{"GET", callback + "&state=second", ""},
+		{"GET", callback + "&code=second", ""},
+		{"GET", strings.Replace(callback, "state=", "state=wrong", 1), ""},
+		{"GET", strings.Replace(callback, "iss=", "iss=wrong", 1), ""},
+	} {
+		req, err := http.NewRequest(tc.method, tc.address, nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if tc.host != "" {
+			req.Host = tc.host
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusBadRequest {
+			t.Errorf("invalid callback %d returned %d", i, res.StatusCode)
+		}
+	}
+}
+
 func TestTokenEndpointRejectsUnsafeResponses(t *testing.T) {
-	for _, kind := range []string{"wrong-resource", "missing-resource", "missing-refresh", "missing-scope", "expanded-scope", "expanded-project-scope", "expired", "invalid-grant", "redirect"} {
+	for _, kind := range []string{"wrong-resource", "missing-resource", "missing-refresh", "missing-scope", "expanded-scope", "expanded-project-scope", "expired", "missing-access", "wrong-type", "invalid-grant", "unauthorized", "unavailable", "redirect"} {
 		t.Run(kind, func(t *testing.T) {
 			leaked := false
 			attacker := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { leaked = true }))
@@ -180,6 +205,16 @@ func TestTokenEndpointRejectsUnsafeResponses(t *testing.T) {
 					reply["scope"] = "events:read events:write"
 				case "expired":
 					reply["expires_in"] = 0
+				case "missing-access":
+					delete(reply, "access_token")
+				case "wrong-type":
+					reply["token_type"] = "Basic"
+				case "unauthorized":
+					http.Error(w, "secret-in-body", 401)
+					return
+				case "unavailable":
+					http.Error(w, "secret-in-body", 503)
+					return
 				case "invalid-grant":
 					http.Error(w, "secret-in-body", 400)
 					return
@@ -194,11 +229,28 @@ func TestTokenEndpointRejectsUnsafeResponses(t *testing.T) {
 			if err == nil || strings.Contains(err.Error(), "secret-in-body") || leaked {
 				t.Fatal("unexpected token response accepted or secret disclosed")
 			}
+			wantLogin := kind == "invalid-grant" || kind == "unauthorized"
+			if strings.Contains(err.Error(), "run porcupine login again") != wantLogin {
+				t.Fatalf("incorrect recovery advice: %v", err)
+			}
 		})
 	}
 }
 
-func TestLoginRejectsCombinedAdministratorModes(t *testing.T) {
+func TestLoginAdministratorModes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		admin, tenant bool
+		client, scope string
+	}{
+		{true, false, adminClient, "instance:admin"},
+		{false, true, tenantAdminClient, "tenant:admin"},
+	} {
+		client, scopes, err := loginOptions(tc.admin, tc.tenant, "")
+		if err != nil || client != tc.client || len(scopes) != 1 || scopes[0] != tc.scope {
+			t.Fatalf("expected %s with %s, got %s %v %v", tc.client, tc.scope, client, scopes, err)
+		}
+	}
 	_, err := invoke(t, "http://127.0.0.1:8080", "login", "--admin", "--tenant-admin")
 	if err == nil || !strings.Contains(err.Error(), "cannot combine") {
 		t.Fatalf("combined administrator modes were not rejected: %v", err)
@@ -215,9 +267,9 @@ func TestLoginClientIDSelection(t *testing.T) {
 		{name: "Cloud tenant administrator", url: "https://API.GETPORCUPINE.EU:443/", builtin: tenantAdminClient, external: true, want: "porcupine-cloud-cli"},
 		{name: "Cloud instance administrator", url: "https://api.getporcupine.eu", builtin: adminClient, external: true, errorText: "--tenant-admin"},
 		{name: "Cloud client override", url: "https://api.getporcupine.eu", builtin: adminClient, configured: "custom-cli", external: true, want: "custom-cli"},
-		{name: "self-hosted builtin", url: "http://127.0.0.1:8080", builtin: adminClient, want: adminClient},
-		{name: "self-hosted external", url: "https://analytics.example.com", builtin: analyticsClient, external: true, errorText: "--client-id"},
-		{name: "self-hosted external client", url: "https://analytics.example.com", builtin: analyticsClient, configured: "custom-cli", external: true, want: "custom-cli"},
+		{name: "loopback builtin", url: "http://127.0.0.1:8080", builtin: adminClient, want: adminClient},
+		{name: "custom origin external", url: "https://analytics.example.com", builtin: analyticsClient, external: true, errorText: "--client-id"},
+		{name: "custom origin external client", url: "https://analytics.example.com", builtin: analyticsClient, configured: "custom-cli", external: true, want: "custom-cli"},
 		{name: "Cloud hostname with a different port", url: "https://api.getporcupine.eu:8443", builtin: analyticsClient, external: true, errorText: "--client-id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -241,13 +293,19 @@ func TestLoginClientIDSelection(t *testing.T) {
 }
 
 func TestProjectLoginScopeSelection(t *testing.T) {
+	t.Parallel()
+	longest := "events:" + strings.Repeat("x", 57)
+	maxScopes := strings.Repeat("events:read ", 31) + longest
+	if _, err := projectLoginScopes(maxScopes); err != nil {
+		t.Fatalf("valid scope limits rejected: %v", err)
+	}
 	for _, raw := range []string{"events:write,events:read,imports:write", "events:write events:read imports:write events:read"} {
 		client, scopes, err := loginOptions(false, false, raw)
 		if err != nil || client != analyticsClient || strings.Join(scopes, " ") != "events:read events:write imports:write" {
 			t.Fatalf("project scope selection failed: %s %v %v", client, scopes, err)
 		}
 	}
-	for _, raw := range []string{"instance:admin", "tenant:admin", "events:read tenant:admin", "events:read?x=y", " ", ",,"} {
+	for _, raw := range []string{"instance:admin", "tenant:admin", "events:read tenant:admin", "events:read?x=y", " ", ",,", longest + "x", maxScopes + " events:write"} {
 		if _, _, err := loginOptions(false, false, raw); err == nil {
 			t.Fatalf("unsafe project login scope accepted: %q", raw)
 		}

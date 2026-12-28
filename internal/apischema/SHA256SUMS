@@ -1,3 +1,3 @@
 017941240121c6ca6b22e0efcebc69bc26aff5bf67f4405a44852449b11223ae  internal/apischema/management.openapi.json
-60041a610464301f22215de247f7eac88200d8e748bd1ad2ff526bc329a6cab3  cmd/porcupine/docs_gen.json
+904a55c33a05bdb38c3f352f7acfb02c0ae72e5884bf3bad5489add7f27f8bf1  cmd/porcupine/docs_gen.json
 7efb3b07f97e563990c678205d6abafa815e6864519bfbba1564fa61807e5cb1  cmd/porcupine/testdata/import-protocol.json
