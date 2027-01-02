@@ -950,6 +950,7 @@
             "type": "boolean"
           },
           "failed_catalogs": {
+            "description": "Catalogs with an unresolved failure. Contention and waits without progress do not clear a failure.",
             "format": "int64",
             "type": "integer"
           },
@@ -966,7 +967,16 @@
             "type": "string"
           },
           "last_error": {
-            "description": "Hosted profile: stable code (restore_guard, failed or interrupted) of the most recent unsuccessful pass that no later pass of the same catalog has cleared. restore_guard means a cleanup safety condition did not permit deletion.",
+            "description": "Current cleanup issue (failed, interrupted or restore_guard). Unresolved failures take priority over safety waits.",
+            "type": "string"
+          },
+          "last_failure_at": {
+            "description": "UTC time when the most recent failure was recorded. Absent for failures predating these diagnostics.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_failure_code": {
+            "description": "Safe cause or operation of the most recent recorded failure among registered catalogs, retained after recovery. See failed_catalogs for current health.",
             "type": "string"
           },
           "last_success": {
@@ -3726,7 +3736,7 @@
             "type": "string"
           },
           "external_authentication": {
-            "description": "Configured external signing-key cache freshness. This check does not contact the issuer. Unavailable does not block public ingestion or native machine keys.",
+            "description": "External signing-key refresh health. An idle cache alone does not indicate a failure. This check does not contact the issuer. Unavailable does not block public ingestion or native machine keys.",
             "enum": [
               "ok",
               "unavailable"
